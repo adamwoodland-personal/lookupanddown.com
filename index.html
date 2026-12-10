@@ -141,7 +141,7 @@
    "name": "Can I find a planet, a star or a country?",
    "acceptedAnswer": {
     "@type": "Answer",
-    "text": "Yes. Tap Find and start typing: the Sun, the Moon, the planets, the named stars, the constellations, the countries and the oceans are all there. Pick one and the view turns to it, or, with the compass, an arrow shows which way to point your phone. Countries are found straight through the Earth."
+    "text": "Yes. Tap Find and start typing: the Sun, the Moon, the planets, the named stars, the constellations, the countries and the oceans are all there, and so are the ISS, Tiangong, Hubble and, with satellites turned on, the other bright satellites. Pick one and the view turns to it, or, with the compass, an arrow shows which way to point your phone. Countries are found straight through the Earth."
    }
   },
   {
@@ -157,7 +157,15 @@
    "name": "Can it show earthquakes?",
    "acceptedAnswer": {
     "@type": "Answer",
-    "text": "Yes, if you turn them on: tap ⓘ and tick Show recent earthquakes. The last seven days' earthquakes of magnitude 4.5 and above, from the US Geological Survey's public list, then appear inside the glass Earth where they happened, each at its real depth. Put the circle on one and the card gives its strength, place and depth, how far it is from you through the Earth, and an estimate of how long its waves took to reach you. The list is published some minutes after each earthquake, so it is a look back, not a warning."
+    "text": "Yes, if you turn them on: tap ⚙ and tick Show recent earthquakes. The last seven days' earthquakes of magnitude 4.5 and above, from the US Geological Survey's public list, then appear inside the glass Earth where they happened, each at its real depth. Put the circle on one and the card gives its strength, place and depth, how far it is from you through the Earth, and an estimate of how long its waves took to reach you. The list is published some minutes after each earthquake, so it is a look back, not a warning."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Can it show the International Space Station?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Yes. Tap ⚙ and tick Show satellites: the ISS, China's Tiangong space station, the Hubble Space Telescope and about 150 of the brightest satellites and old rocket stages then move across the sky where they really are. A bright dot is one you could see with your eyes right now; a dim ring is in the Earth's shadow. Settings also lists when the space stations and Hubble next pass over where you are while it is dark, and Find turns the view to any of them. Hide the Earth and you see the ones below your horizon too, under your feet."
    }
   },
   {
@@ -165,7 +173,7 @@
    "name": "Does it work without signal?",
    "acceptedAnswer": {
     "@type": "Answer",
-    "text": "Yes, apart from the place search and the earthquake list. Open it once with a connection, and after that the sky and the glass Earth work without one. To keep it handy, add it to your home screen: in Safari tap Share, then Add to Home Screen; in Chrome, choose Install app or Add to Home screen from the menu."
+    "text": "Yes, apart from the place search and the earthquake list; the satellites use the last orbits it downloaded. Open it once with a connection, and after that the sky and the glass Earth work without one. To keep it handy, add it to your home screen: in Safari tap Share, then Add to Home Screen; in Chrome, choose Install app or Add to Home screen from the menu."
    }
   },
   {
@@ -193,11 +201,12 @@
 <header id="hudTop">
 	<button id="placeBtn" class="chip" type="button" aria-haspopup="dialog"><span class="lbl">From</span> <span id="placeName">…</span></button>
 	<div class="right">
-		<button id="findBtn" class="icon" type="button" aria-haspopup="dialog" title="Find a planet, star, constellation or country">Find</button>
+		<button id="findBtn" class="icon" type="button" aria-haspopup="dialog" title="Find a planet, star, constellation, satellite or country">Find</button>
 		<button id="globeBtn" class="icon" type="button" aria-pressed="true" title="Hide the Earth to see the whole sky">Earth</button>
 		<button id="nightBtn" class="icon moon" type="button" aria-pressed="false" aria-label="Night mode" title="Night mode: show the night sky, even by day">☾</button>
 		<button id="camBtn" class="icon" type="button" aria-pressed="false" title="Camera on or off">Cam</button>
-		<button id="infoBtn" class="icon" type="button" aria-haspopup="dialog" aria-label="Settings and how it works" title="Settings and how it works">ⓘ</button>
+		<button id="setBtn" class="icon gear" type="button" aria-haspopup="dialog" aria-label="Settings" title="Settings: satellites and earthquakes">⚙</button>
+		<button id="infoBtn" class="icon" type="button" aria-haspopup="dialog" aria-label="How it works" title="How it works">ⓘ</button>
 	</div>
 	<div class="aimRow">
 		<p id="aimText">…</p>
@@ -251,8 +260,8 @@
 		<button class="close" type="button" aria-label="Close">✕</button>
 		<h2 id="findTitle">Find something</h2>
 		<form id="findForm" role="search">
-			<label for="findInput">A planet, star, constellation, country or ocean</label>
-			<input id="findInput" type="search" placeholder="Jupiter, Sirius, Orion, Brazil…" autocomplete="off" enterkeyhint="go" maxlength="60" autofocus>
+			<label for="findInput">A planet, star, constellation, satellite, country or ocean</label>
+			<input id="findInput" type="search" placeholder="Jupiter, Sirius, Orion, ISS, Brazil…" autocomplete="off" enterkeyhint="go" maxlength="60" autofocus>
 		</form>
 		<p id="findStatus" class="small" role="status" aria-live="polite"></p>
 		<div id="findResults" class="results"></div>
@@ -260,33 +269,55 @@
 	</div>
 </dialog>
 
+<dialog id="setSheet" class="sheet" aria-labelledby="setTitle">
+	<div class="inner">
+		<button class="close" type="button" aria-label="Close">✕</button>
+		<h2 id="setTitle">Settings</h2>
+		<label class="check" for="satOpt"><input type="checkbox" id="satOpt"> Show satellites</label>
+		<p class="small">The International Space Station, China's Tiangong, the Hubble Space Telescope and about 150 of the brightest satellites and old rocket stages, moving across the sky where they are now. A bright dot is one you could see with your eyes; a dim ring is in the Earth's shadow. Hide the Earth to see the ones under your feet.</p>
+		<fieldset class="seg" id="satWhich">
+			<legend>Which satellites</legend>
+			<label><input type="radio" name="satWhich" value="all"> All the bright ones</label>
+			<label><input type="radio" name="satWhich" value="famous"> The space stations and Hubble</label>
+		</fieldset>
+		<p id="satStatus" class="small" role="status" aria-live="polite"></p>
+		<div id="passBox" hidden>
+			<h3>When to see them</h3>
+			<p id="passNote" class="small"></p>
+			<ol id="passList" class="passes"></ol>
+		</div>
+		<label class="check" for="quakeOpt"><input type="checkbox" id="quakeOpt"> Show recent earthquakes</label>
+		<p class="small">The last seven days' earthquakes of magnitude 4.5 and above, inside the glass Earth at their true depth. While this is on, the list is downloaded from the US Geological Survey every few minutes.</p>
+		<p id="quakeStatus" class="small" role="status" aria-live="polite"></p>
+		<p class="small kept">Settings are kept in this browser only.</p>
+	</div>
+</dialog>
+
 <dialog id="about" class="sheet" aria-labelledby="aboutTitle">
 	<div class="inner">
 		<button class="close" type="button" aria-label="Close">✕</button>
-		<h2 id="aboutTitle">Settings and how it works</h2>
-		<h3 class="first">Settings</h3>
-		<label class="opt" for="quakeOpt"><input type="checkbox" id="quakeOpt"> <span>Show recent earthquakes</span></label>
-		<p class="small optNote">The last seven days' earthquakes of magnitude 4.5 and above, inside the glass Earth at their true depth. While this is on, the list is downloaded from the US Geological Survey every few minutes.</p>
-		<p id="quakeStatus" class="small optNote" role="status" aria-live="polite"></p>
-		<h3>How it works</h3>
+		<h2 id="aboutTitle">How it works</h2>
 		<p>Point the back of your phone anywhere and this page shows what lies that way. Above the horizon it is the sky as it is right now from where you are: the Sun, the Moon, the planets, the brighter stars, the constellations and the Milky Way.</p>
 		<p>Below the horizon, imagine the Earth were made of glass. Look down at your feet and you would see straight through it to the far side of the world, from underneath. The page draws the countries and oceans in that direction, through the planet. Look straight down and you see the exact opposite side of the world; tip the phone towards the horizon and the view sweeps closer to home.</p>
 		<h3>The sky</h3>
 		<p>The sky is the same as on <a href="https://orrery.live/night-sky/">orrery.live's night sky</a>, worked out on your phone for this moment: by day it is blue and the stars are hidden, as they really are, unless Night mode is on. Things below the horizon, such as the Sun at night, keep their names, faint, where they sit beyond the far side of the Earth.</p>
 		<h3>The buttons</h3>
-		<p><b>Find</b> searches the Sun, the Moon, the planets, the named stars, the constellations, the countries and the oceans; pick one and the view turns to it, or an arrow shows which way to point the phone. <b>Earth</b> hides the glass Earth to show the whole sky, including the half below the horizon, as a dark sky with its names. <b>☾</b> is Night mode: the sky is drawn as at night even in the daytime, so you can see the stars, the constellations and the Milky Way where they are, and the screen is much darker; with the camera on, the camera picture is dimmed so the stars still show over it. <b>Cam</b> shows the camera picture behind the view. Tap the place at the top left to look from somewhere else. <b>Share</b>, on the card, sends a link to the place and to what you're looking at: whoever opens it is turned to the same thing, as the sky is then. The place in it is rounded to about a kilometre, and your GPS position or a street address you searched for isn't named.</p>
+		<p><b>Find</b> searches the Sun, the Moon, the planets, the named stars, the constellations, the satellites, the countries and the oceans; pick one and the view turns to it, or an arrow shows which way to point the phone. <b>Earth</b> hides the glass Earth to show the whole sky, including the half below the horizon, as a dark sky with its names. <b>☾</b> is Night mode: the sky is drawn as at night even in the daytime, so you can see the stars, the constellations and the Milky Way where they are, and the screen is much darker; with the camera on, the camera picture is dimmed so the stars still show over it. <b>Cam</b> shows the camera picture behind the view. <b>⚙</b> opens the settings: satellites and earthquakes. Tap the place at the top left to look from somewhere else. <b>Share</b>, on the card, sends a link to the place and to what you're looking at: whoever opens it is turned to the same thing, as the sky is then. The place in it is rounded to about a kilometre, and your GPS position or a street address you searched for isn't named.</p>
 		<h3>Why it looks back to front</h3>
 		<p>You are seeing the far side from inside the Earth, so the map is the mirror image of the one you know, just as a sign reads backwards from behind a window. The names are written the right way round so you can read them.</p>
 		<h3>The glow</h3>
 		<p>The blue haze towards the edge of the view is the atmosphere, seen at a slant where your line of sight skims the far surface. Look steeply down and you will see faint orange rings: the Earth's liquid outer core and solid inner core, which your line of sight passes through on the way.</p>
 		<h3>Earthquakes</h3>
-		<p>Turn on <b>Show recent earthquakes</b>, at the top of this sheet, and the last seven days' earthquakes of magnitude 4.5 and above appear inside the glass Earth where they happened. Each dot sits at the earthquake's real depth, with a thin line up to the surface above it, so the deep ones, down to about 700 km, hang visibly below the map. Bigger dots are stronger earthquakes and brighter ones are more recent; one from the last hour pulses. Put the circle on a dot and the card gives its strength, place and depth, how far it is from you in a straight line through the Earth, and about how long its waves took to reach you: the fast P waves first, then the slower S waves. More than about 11,500 km round the world from an earthquake, no S wave arrives directly, because S waves cannot cross the liquid outer core; waves that cross it as P waves and turn back into S waves (such as SKS) still arrive there, but are not shown. Find lists the earthquakes too: type “earthquake”.</p>
+		<p>Turn on <b>Show recent earthquakes</b>, in the settings (⚙), and the last seven days' earthquakes of magnitude 4.5 and above appear inside the glass Earth where they happened. Each dot sits at the earthquake's real depth, with a thin line up to the surface above it, so the deep ones, down to about 700 km, hang visibly below the map. Bigger dots are stronger earthquakes and brighter ones are more recent; one from the last hour pulses. Put the circle on a dot and the card gives its strength, place and depth, how far it is from you in a straight line through the Earth, and about how long its waves took to reach you: the fast P waves first, then the slower S waves. More than about 11,500 km round the world from an earthquake, no S wave arrives directly, because S waves cannot cross the liquid outer core; waves that cross it as P waves and turn back into S waves (such as SKS) still arrive there, but are not shown. Find lists the earthquakes too: type “earthquake”.</p>
 		<p>The list is the US Geological Survey's, which publishes each earthquake some minutes after it happens, so this is a look back, not a warning. Most are too far away, or too small, to feel where you are: only instruments notice them. The wave times are estimates from the ak135 model, an average Earth, so real arrivals can differ by several seconds; from 100° to about 160° round the world the first wave is the faint one that bends round the core.</p>
+		<h3>Satellites</h3>
+		<p>Turn on <b>Show satellites</b>, in the settings (⚙), and the International Space Station, China's Tiangong space station, the Hubble Space Telescope and about 150 of the brightest satellites and old rocket stages move across the sky where they are right now. A bright, warm dot is one you could see with your eyes: it is in sunlight while your sky is dark, which is why satellites show up in the first hours after dusk and before dawn. A faint dot is in sunlight but the sky is too bright to see it, and a dim ring has gone into the Earth's shadow, where it is dark even though it is still overhead. Put the circle on one and the card says what it is, when it was launched, how high it is and how far away. Hide the Earth and the satellites below your horizon show too, in lilac, under your feet: the card then says which country or ocean each one is over.</p>
+		<p>The settings list when the ISS, Tiangong and Hubble next pass over where you are while it is dark enough to see them, for the next five days: when each one appears, how high it climbs and where it goes, and whether it vanishes into the Earth's shadow before it sets. Tap one and the view turns to where it will appear. The times are on this phone's clock. Hubble orbits close to the equator, so from far north or south it never rises high enough. The orbits come from CelesTrak, which updates them every two hours; this site keeps a copy so your phone asks this site, not CelesTrak. The positions are worked out on your phone with the standard SGP4 orbit model, to within a few kilometres for a fresh orbit.</p>
 		<h3>Your privacy</h3>
-		<p>Your GPS position and the camera picture are used only on your phone and never leave it. Find searches only on your phone. When you search for a place to look from, the words you type are sent to Photon (OpenStreetMap data, run by komoot), or to Open-Meteo's place finder if Photon fails, and nothing else. With earthquakes turned on, the page downloads the US Geological Survey's public list, the same list for everyone; your position is not sent. A link that starts somewhere else carries that place after a #, which browsers keep to themselves rather than sending to the website. Share makes such a link: the place in it is rounded to about a kilometre, and your GPS position or a street address you searched for goes without its name.</p>
+		<p>Your GPS position and the camera picture are used only on your phone and never leave it. Find searches only on your phone. When you search for a place to look from, the words you type are sent to Photon (OpenStreetMap data, run by komoot), or to Open-Meteo's place finder if Photon fails, and nothing else. With earthquakes turned on, the page downloads the US Geological Survey's public list, the same list for everyone; your position is not sent. With satellites turned on, it downloads this site's copy of the satellites' orbits, again the same for everyone. A link that starts somewhere else carries that place after a #, which browsers keep to themselves rather than sending to the website. Share makes such a link: the place in it is rounded to about a kilometre, and your GPS position or a street address you searched for goes without its name.</p>
 		<h3>How it's worked out</h3>
 		<p>The satellite picture is NASA's Blue Marble (public domain), and places come from Natural Earth's country outlines, the same as on <a href="https://whatsacross.com/">What's Across</a>. Your phone's compass is corrected from magnetic to true north with the World Magnetic Model 2025. The Earth is treated as a perfect sphere, and phone compasses are only good to a few degrees, so a far-away place can be a few hundred km off. The layers the line of sight passes through come from the Preliminary Reference Earth Model (Dziewonski and Anderson, 1981). Earthquakes: the <a href="https://earthquake.usgs.gov/earthquakes/feed/">US Geological Survey's real-time feed</a> (public domain); wave times from the ak135 model (Kennett, Engdahl and Buland, 1995).</p>
-		<p>The planets come from the VSOP87 planetary theory and the Moon from Meeus's lunar theory, both checked against JPL Horizons. Star data: <a href="https://codeberg.org/astronexus/hyg">HYG database</a> (CC BY-SA 4.0). Constellation figures: <a href="https://github.com/ofrohn/d3-celestial">d3-celestial</a> (BSD-3). Constellation boundaries: IAU (Delporte 1930) via Roman (1987), CDS VI/42. Milky Way: <a href="https://svs.gsfc.nasa.gov/4851">NASA/Goddard Space Flight Center Scientific Visualization Studio</a>, Deep Star Maps 2020; Gaia DR2: ESA/Gaia/DPAC.</p>
+		<p>The planets come from the VSOP87 planetary theory and the Moon from Meeus's lunar theory, both checked against JPL Horizons. Star data: <a href="https://codeberg.org/astronexus/hyg">HYG database</a> (CC BY-SA 4.0). Constellation figures: <a href="https://github.com/ofrohn/d3-celestial">d3-celestial</a> (BSD-3). Constellation boundaries: IAU (Delporte 1930) via Roman (1987), CDS VI/42. Milky Way: <a href="https://svs.gsfc.nasa.gov/4851">NASA/Goddard Space Flight Center Scientific Visualization Studio</a>, Deep Star Maps 2020; Gaia DR2: ESA/Gaia/DPAC. Satellite orbits: <a href="https://celestrak.org/">CelesTrak</a>, worked out with <a href="https://github.com/shashwatak/satellite-js">satellite.js</a> (MIT).</p>
 		<h3 id="faq">Questions</h3>
 		<!-- Keep these word for word the same as the FAQPage JSON-LD in <head> (page-test.js checks). -->
 		<div class="faq">
@@ -301,13 +332,15 @@
 			<h4>Why does the map look back to front?</h4>
 			<p>You are looking at the far side of the Earth from inside it, so the map is the mirror image of the one you know, just as a sign reads backwards from behind a window. The names are written the right way round so you can read them.</p>
 			<h4>Can I find a planet, a star or a country?</h4>
-			<p>Yes. Tap Find and start typing: the Sun, the Moon, the planets, the named stars, the constellations, the countries and the oceans are all there. Pick one and the view turns to it, or, with the compass, an arrow shows which way to point your phone. Countries are found straight through the Earth.</p>
+			<p>Yes. Tap Find and start typing: the Sun, the Moon, the planets, the named stars, the constellations, the countries and the oceans are all there, and so are the ISS, Tiangong, Hubble and, with satellites turned on, the other bright satellites. Pick one and the view turns to it, or, with the compass, an arrow shows which way to point your phone. Countries are found straight through the Earth.</p>
 			<h4>Does it work on iPhone, Android and computers?</h4>
 			<p>Yes, in Safari, Chrome, Firefox or Edge. On a phone, tap Start and allow motion and location when asked; on an iPhone, hold the phone flat over the floor for a moment so the compass can settle. On a computer, or without a compass, drag to look around and scroll or pinch to zoom.</p>
 			<h4>Can it show earthquakes?</h4>
-			<p>Yes, if you turn them on: tap ⓘ and tick Show recent earthquakes. The last seven days' earthquakes of magnitude 4.5 and above, from the US Geological Survey's public list, then appear inside the glass Earth where they happened, each at its real depth. Put the circle on one and the card gives its strength, place and depth, how far it is from you through the Earth, and an estimate of how long its waves took to reach you. The list is published some minutes after each earthquake, so it is a look back, not a warning.</p>
+			<p>Yes, if you turn them on: tap ⚙ and tick Show recent earthquakes. The last seven days' earthquakes of magnitude 4.5 and above, from the US Geological Survey's public list, then appear inside the glass Earth where they happened, each at its real depth. Put the circle on one and the card gives its strength, place and depth, how far it is from you through the Earth, and an estimate of how long its waves took to reach you. The list is published some minutes after each earthquake, so it is a look back, not a warning.</p>
+			<h4>Can it show the International Space Station?</h4>
+			<p>Yes. Tap ⚙ and tick Show satellites: the ISS, China's Tiangong space station, the Hubble Space Telescope and about 150 of the brightest satellites and old rocket stages then move across the sky where they really are. A bright dot is one you could see with your eyes right now; a dim ring is in the Earth's shadow. Settings also lists when the space stations and Hubble next pass over where you are while it is dark, and Find turns the view to any of them. Hide the Earth and you see the ones below your horizon too, under your feet.</p>
 			<h4>Does it work without signal?</h4>
-			<p>Yes, apart from the place search and the earthquake list. Open it once with a connection, and after that the sky and the glass Earth work without one. To keep it handy, add it to your home screen: in Safari tap Share, then Add to Home Screen; in Chrome, choose Install app or Add to Home screen from the menu.</p>
+			<p>Yes, apart from the place search and the earthquake list; the satellites use the last orbits it downloaded. Open it once with a connection, and after that the sky and the glass Earth work without one. To keep it handy, add it to your home screen: in Safari tap Share, then Add to Home Screen; in Chrome, choose Install app or Add to Home screen from the menu.</p>
 			<h4>Does it send my location anywhere?</h4>
 			<p>No. Your GPS position and the camera picture are used only on your phone. The only thing that goes online is a place name you type into the &quot;looking from&quot; search, which is looked up by Photon (OpenStreetMap data) or Open-Meteo's place finder. If you turn on earthquakes, the page downloads the US Geological Survey's public list, the same for everyone, and your position is not sent. If you share a view, the link goes only where you send it, with the place rounded to about a kilometre and no name for your GPS position or a street address.</p>
 		</div>

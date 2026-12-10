@@ -1,0 +1,4 @@
+# The satellite list: on S3 it is written every 2 hours by the Lambda lookupanddown-satellites-mirror;
+# the local copy (ReferenceFiles/lookupanddown/satellites-mirror/mirror-local.mjs) is for testing only.
+# Every S3 sync of this folder must carry --exclude "live/*" as well.
+live/

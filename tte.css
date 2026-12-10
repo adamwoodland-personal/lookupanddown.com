@@ -38,6 +38,15 @@ body.night #cam.on { opacity: 0.32; }
 .pl.opp::before { content: ""; position: absolute; left: 0; top: 1px; width: 14px; height: 14px; border: 2px solid var(--amber); border-radius: 50%; }
 /* An earthquake's magnitude, to the right of its dot (the earthquakes setting). */
 .pl.quake { font-size: 12px; line-height: 16px; font-weight: 700; color: #ffd2c9; letter-spacing: 0.01em; }
+/* A satellite's name, under its dot (satview.js measures it with this font): the ISS, Tiangong and Hubble
+   brighter; dimmer in the Earth's shadow; lilac below the horizon (the full sky only). */
+.sat-label {
+	position: absolute; left: 0; top: 0; white-space: nowrap; will-change: transform; font: 650 11.5px/1 var(--sans);
+	color: rgba(255, 233, 194, 0.82); letter-spacing: .02em; text-shadow: 0 0 4px rgba(0, 0, 0, 0.95), 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+.sat-label.famous { color: #ffe7b8; }
+.sat-label.dim { color: rgba(190, 204, 224, 0.7); }
+.sat-label.below { color: rgba(214, 196, 255, 0.8); }
 /* The sky's names, as on orrery.live's night sky (sky.css); skyview.js measures them with these fonts. */
 .b-label, .s-label, .c-label, .k-label {
 	position: absolute; left: 0; top: 0; white-space: nowrap; will-change: transform;
@@ -89,13 +98,16 @@ body.night #cam.on { opacity: 0.32; }
 .icon { min-width: 40px; padding: 6px 10px; font-family: var(--mono); font-size: 13px; }
 .icon[aria-pressed="true"] { border-color: var(--amber); color: var(--amber); box-shadow: 0 0 10px rgba(255, 181, 71, 0.35); }
 .icon.moon { font-family: var(--sans); font-size: 17px; line-height: 1; padding: 5px 10px 6px; }
-/* Narrow phones: five buttons and the place. "From" is hidden from sight but still read out, and
-   the buttons are a little tighter, so the place name keeps its room. */
+.icon.gear { font-family: var(--sans); font-size: 16px; line-height: 1; padding: 5px 9px 6px; }
+/* Narrow phones: six buttons and the place. "From" is hidden from sight but still read out, and
+   the buttons are a little tighter (30 px at least, over the 24 px minimum for a tap), so the place
+   name keeps its room: "Brisbane" whole at 360 px. */
 @media (max-width: 440px) {
 	#placeBtn .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-	#hudTop .right { gap: 4px; }
-	.icon { min-width: 34px; padding: 6px 8px; }
-	.icon.moon { padding: 5px 8px 6px; }
+	#hudTop { column-gap: 6px; }
+	#hudTop .right { gap: 3px; }
+	.icon { min-width: 30px; padding: 6px 7px; }
+	.icon.moon, .icon.gear { padding: 5px 6px 6px; }
 }
 #placeBtn { justify-self: start; }
 #modeBtn { flex: none; font-size: 13px; padding: 4px 12px; }
@@ -154,12 +166,20 @@ dialog.sheet::backdrop { background: rgba(2, 5, 8, 0.72); }
 .sheet .small, .sheet .note { color: var(--muted); font-size: 13px; }
 .sheet .close { position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: transparent; cursor: pointer; }
 .sheet label { display: block; margin: 16px 0 6px; color: var(--muted); font-size: 13px; }
-/* A setting: a tick box with its name, and a grey note under it. */
-.sheet h3.first { margin-top: 0; }
-.sheet label.opt { display: flex; align-items: center; gap: 10px; margin: 8px 0 2px; color: var(--ink); font-size: 16px; font-weight: 600; cursor: pointer; }
-.sheet label.opt input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--cyan); cursor: pointer; }
-.sheet .optNote { margin: 2px 0 0 32px; }
-.sheet .optNote:empty { display: none; }
+/* Settings, laid out as scanthehorizon.app's: a tick box with its name, a row of choices, a grey note
+   under each; a status line that is empty takes no room. */
+.sheet label.check { display: flex; align-items: center; gap: 8px; margin: 18px 0 0; color: var(--ink); font-size: 15px; cursor: pointer; }
+.seg { margin: 14px 0 0; padding: 0; border: 0; }
+.seg legend { padding: 0; margin-bottom: 6px; color: var(--muted); font-size: 13px; }
+.seg label { display: inline-flex; align-items: center; gap: 6px; margin: 0 14px 4px 0; color: var(--ink); font-size: 15px; cursor: pointer; }
+.seg:disabled label { opacity: 0.45; cursor: default; }
+.sheet input[type="radio"], .sheet input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--cyan); cursor: pointer; }
+#setSheet p.small { margin: 6px 0 0; }
+#setSheet p.small:empty { display: none; }
+#setSheet .kept { margin-top: 22px; }
+/* When to see them: each pass a button, as Find's results; tapping one turns the view to where it appears. */
+.passes { list-style: none; display: flex; flex-direction: column; gap: 6px; margin: 8px 0 0; padding: 0; }
+.passes .res .rn { color: #ffe7b8; }
 .sheet input[type="search"] { width: 100%; min-width: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: #0c1a24; font-size: 16px; }
 .sheet input[type="search"]:focus { outline: 2px solid var(--cyan); outline-offset: 1px; }
 .srow { display: flex; gap: 8px; }
