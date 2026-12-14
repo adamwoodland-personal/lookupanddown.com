@@ -13,7 +13,7 @@
 //  - The shell is '/', never '/index.html': that URL 301s to '/' (lookupanddown-canonical-host, since
 //    2026-11-26), so a precached copy would be a redirected response, which browsers refuse for a
 //    navigation (an offline link would fail).
-const CACHE = 'lud-v13';
+const CACHE = 'lud-v14';
 const CORE = [
 	'/',
 	'/tte.css',
@@ -146,15 +146,19 @@ self.addEventListener('fetch', (e) => {
 		return;
 	}
 
+	// A page is stored and looked up under its address without the query or the "#" part (2026-12-14): a
+	// shared #… place must not stay in Cache Storage, where Chromium and Firefox keep the full address of each
+	// stored request. The page is the same file whatever the address carries.
+	const nav = new URL(req.url);
+	const key = req.mode === 'navigate' ? nav.origin + nav.pathname : req;
 	e.respondWith(
 		fetch(req)
 			.then((res) => {
-				if (res.ok) { const copy = res.clone(); e.waitUntil(caches.open(CACHE).then((c) => c.put(req, copy))); }
+				if (res.ok) { const copy = res.clone(); e.waitUntil(caches.open(CACHE).then((c) => c.put(key, copy))); }
 				return res;
 			})
 			.catch(async () => {
-				// ignoreSearch: a navigation can carry a query; the shell is the same page.
-				const hit = await caches.match(req, { ignoreSearch: req.mode === 'navigate' });
+				const hit = await caches.match(key);
 				if (hit) return hit;
 				if (req.mode === 'navigate') { const shell = await caches.match('/'); if (shell) return shell; }
 				return Response.error();
