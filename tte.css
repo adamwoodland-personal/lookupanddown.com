@@ -177,6 +177,23 @@ dialog.sheet::backdrop { background: rgba(2, 5, 8, 0.72); }
 #setSheet p.small { margin: 6px 0 0; }
 #setSheet p.small:empty { display: none; }
 #setSheet .kept { margin-top: 22px; }
+/* Each setting is one row: its tick box, and at the row's end "About", which unfolds its explanation
+   (a <details>, so no script). Its status line shows only while the setting is on. */
+#setSheet .opt { position: relative; margin-top: 16px; }
+#setSheet .opt > label.check { min-height: 32px; margin: 0; padding-right: 92px; }
+#setSheet .about > summary {
+	position: absolute; top: 0; right: 0; display: flex; align-items: center; gap: 5px; height: 32px; padding: 0 12px;
+	border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 13px; cursor: pointer; list-style: none; user-select: none; -webkit-user-select: none;
+}
+#setSheet .about > summary::-webkit-details-marker { display: none; }
+#setSheet .about > summary::after { content: "▾"; font-size: 11px; transition: transform 0.15s; }
+#setSheet .about[open] > summary { color: var(--cyan); border-color: var(--cyan); }
+#setSheet .about[open] > summary::after { transform: rotate(180deg); }
+#setSheet .about > summary:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+#setSheet .about > p { margin: 8px 0 0; }
+#setSheet .opt > p[role="status"] { margin: 6px 0 0; }
+#setSheet .opt > p[role="status"]:empty { margin: 0; }
+#setSheet #satWhich:disabled { display: none; } /* (which satellites: shown once they're on) */
 /* When to see them: each pass a button, as Find's results; tapping one turns the view to where it appears. */
 .passes { list-style: none; display: flex; flex-direction: column; gap: 6px; margin: 8px 0 0; padding: 0; }
 .passes .res .rn { color: #ffe7b8; }
@@ -196,3 +213,43 @@ dialog.sheet::backdrop { background: rgba(2, 5, 8, 0.72); }
 @media (prefers-reduced-motion: reduce) {
 	#toast, #cam { transition: none; }
 }
+
+/* ---- Rain and storms ---- */
+.wx-label {
+	position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; white-space: nowrap; will-change: transform;
+	text-shadow: 0 0 4px rgba(0, 0, 0, 0.95), 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+.wx-label .wl1 { font: 700 12px/1.2 var(--sans); color: #c4e8ff; letter-spacing: 0.02em; }
+.wx-label .wl2 { margin-top: 1px; font: 500 10.5px/1.2 var(--sans); color: rgba(214, 232, 246, 0.8); }
+.wx-label.storm .wl1 { color: #ffd36b; }
+#wxDock {
+	position: fixed; z-index: 4; left: 12px; bottom: 150px; display: grid; grid-template-columns: auto auto; align-items: end; justify-items: start;
+	gap: 6px 8px; pointer-events: none;
+}
+#wxDock > * { pointer-events: auto; }
+#wxScopeBtn {
+	display: block; width: 118px; height: 118px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: rgba(4, 10, 16, 0.6);
+	cursor: pointer; overflow: hidden; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+}
+#wxScopeBtn:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+#wxScope { display: block; width: 100%; height: 100%; }
+.wxSide { display: flex; flex-direction: column; gap: 6px; }
+.wxSide .icon { min-width: 46px; text-align: center; }
+#wxCaption {
+	grid-column: 1 / -1; margin: 0; max-width: min(100vw - 24px, 360px); padding: 5px 10px; border-radius: 10px; background: var(--glass);
+	border: 1px solid var(--line); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); font-size: 12.5px; line-height: 1.35;
+}
+@media (max-width: 440px), (max-height: 700px) {
+	#wxScopeBtn { width: 100px; height: 100px; }
+}
+#card.wx .name { color: #8fd6ff; }
+#wxBig { display: block; width: min(100%, 440px); aspect-ratio: 1; margin: 4px auto 0; }
+.wxTimeRow { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.wxTimeRow input[type="range"] { flex: 1; min-width: 0; margin: 0; accent-color: var(--cyan); }
+#wxSheetNow { font-family: var(--sans); }
+#wxSliderTime { margin: 4px 0 0; text-align: center; }
+#wxLegend { display: block; width: 100%; height: 12px; margin-top: 12px; border-radius: 3px; }
+.sheet .legendWords { display: flex; justify-content: space-between; margin: 2px 0 0; font-size: 12px; }
+#wxHere { margin: 12px 0 0; font-size: 15px; }
+#wxSheet p.small:empty { display: none; }
+#wxList .res .rn { color: #c4e8ff; }

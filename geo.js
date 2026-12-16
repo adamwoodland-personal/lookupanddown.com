@@ -66,6 +66,19 @@ export function load(topo, topojson) {
 	return countries.length;
 }
 
+// Every ring (outlines and holes) of the countries whose box comes within km of a place.
+export function ringsNear(lat, lon, km) {
+	const dLat = km / 111, dLon = km / (111 * Math.max(0.05, Math.cos(lat * Math.PI / 180))), out = [];
+	for (const c of countries) {
+		const [w, s, e, n] = c.bbox;
+		if (s > lat + dLat || n < lat - dLat) continue;
+		const hit = (x) => !(w > x + dLon || e < x - dLon);
+		if (!hit(lon) && !hit(lon - 360) && !hit(lon + 360)) continue;
+		for (const poly of c.polys) for (const ring of poly) out.push(ring);
+	}
+	return out;
+}
+
 export function inRing(x, y, ring) {
 	let inside = false;
 	for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {

@@ -3,8 +3,9 @@
 //  - Code and navigations: NETWORK-FIRST, cache fallback. Everything the page needs is precached
 //    (the code and three.js here, and in ASSETS the 3.7 MB country map, the Earth imagery and the
 //    Milky Way), so the sky and the glass Earth both work offline once the page has been opened.
-//    Only the place search (Photon, Open-Meteo) and the earthquakes setting's list (USGS) need a
-//    connection; cross-origin requests aren't touched. The satellites setting's orbits
+//    Only the place search (Photon, Open-Meteo), the earthquakes setting's list (USGS) and the rain
+//    and storms setting's radar (RainViewer) need a connection; cross-origin requests aren't touched,
+//    so the radar is never cached here. The satellites setting's orbits
 //    (/live/satellites.json, this site's copy of CelesTrak's) go network-first like the code, so
 //    offline the last copy fetched is used (sats.js leaves out orbits more than two weeks old).
 //  - The big files in /data/: CACHE-FIRST from ASSETS, which a deploy keeps (see below).
@@ -13,7 +14,7 @@
 //  - The shell is '/', never '/index.html': that URL 301s to '/' (lookupanddown-canonical-host, since
 //    2026-11-26), so a precached copy would be a redirected response, which browsers refuse for a
 //    navigation (an offline link would fail).
-const CACHE = 'lud-v14';
+const CACHE = 'lud-v15';
 const CORE = [
 	'/',
 	'/tte.css',
@@ -26,6 +27,8 @@ const CORE = [
 	'/quake-times.js',
 	'/sats.js',
 	'/satview.js',
+	'/wx.js',
+	'/wxview.js',
 	'/texture.js',
 	'/orientation.js',
 	'/guide-orbits.js',

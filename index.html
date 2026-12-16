@@ -71,6 +71,7 @@
     "Find the Sun, Moon, planets, stars, constellations, countries and oceans",
     "Hide the Earth to see the whole sky, including the half below the horizon",
     "Share a link to the view: the place and what you are looking at",
+    "Optional: the rain radar for 200 km round you (from RainViewer) drawn in the sky where the rain is, with each storm named, where it is heading and when rain may reach you",
     "Optional: the last week's earthquakes (magnitude 4.5 and above, from the USGS) inside the glass Earth at their true depth, with how long their waves took to reach you",
     "Phone compass and camera, or drag to look on a computer"
    ],
@@ -170,10 +171,18 @@
   },
   {
    "@type": "Question",
+   "name": "Can it show rain and storms near me?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Yes. Tap ⚙ and tick Show rain and storms nearby: the weather radar for 200 km round you is then drawn in the sky where the rain really is, coloured by how heavy it is, with each storm named, how far away it is and where it is heading. The card says when rain may reach you, and the radar circle at the bottom opens a map that plays the last hour and the next. The radar comes from RainViewer, which gathers national weather radars, the Bureau of Meteorology's in Australia. It is a rough guide, not a warning service."
+   }
+  },
+  {
+   "@type": "Question",
    "name": "Does it work without signal?",
    "acceptedAnswer": {
     "@type": "Answer",
-    "text": "Yes, apart from the place search and the earthquake list; the satellites use the last orbits it downloaded. Open it once with a connection, and after that the sky and the glass Earth work without one. To keep it handy, add it to your home screen: in Safari tap Share, then Add to Home Screen; in Chrome, choose Install app or Add to Home screen from the menu."
+    "text": "Yes, apart from the place search, the earthquake list and the rain radar; the satellites use the last orbits it downloaded. Open it once with a connection, and after that the sky and the glass Earth work without one. To keep it handy, add it to your home screen: in Safari tap Share, then Add to Home Screen; in Chrome, choose Install app or Add to Home screen from the menu."
    }
   },
   {
@@ -181,7 +190,7 @@
    "name": "Does it send my location anywhere?",
    "acceptedAnswer": {
     "@type": "Answer",
-    "text": "No. Your GPS position and the camera picture are used only on your phone. The only thing that goes online is a place name you type into the \"looking from\" search, which is looked up by Photon (OpenStreetMap data) or Open-Meteo's place finder. If you turn on earthquakes, the page downloads the US Geological Survey's public list, the same for everyone, and your position is not sent. If you share a view, the link goes only where you send it, with the place rounded to about a kilometre and no name for your GPS position or a street address."
+    "text": "No. Your GPS position and the camera picture are used only on your phone. The only thing that goes online is a place name you type into the \"looking from\" search, which is looked up by Photon (OpenStreetMap data) or Open-Meteo's place finder. If you turn on earthquakes, the page downloads the US Geological Survey's public list, the same for everyone, and your position is not sent. If you turn on rain and storms, the radar pictures of your area come from RainViewer, which learns roughly which region you are in, not where you are. If you share a view, the link goes only where you send it, with the place rounded to about a kilometre and no name for your GPS position or a street address."
    }
   }
  ]
@@ -205,7 +214,7 @@
 		<button id="globeBtn" class="icon" type="button" aria-pressed="true" title="Hide the Earth to see the whole sky">Earth</button>
 		<button id="nightBtn" class="icon moon" type="button" aria-pressed="false" aria-label="Night mode" title="Night mode: show the night sky, even by day">☾</button>
 		<button id="camBtn" class="icon" type="button" aria-pressed="false" title="Camera on or off">Cam</button>
-		<button id="setBtn" class="icon gear" type="button" aria-haspopup="dialog" aria-label="Settings" title="Settings: satellites and earthquakes">⚙</button>
+		<button id="setBtn" class="icon gear" type="button" aria-haspopup="dialog" aria-label="Settings" title="Settings: rain and storms, satellites and earthquakes">⚙</button>
 		<button id="infoBtn" class="icon" type="button" aria-haspopup="dialog" aria-label="How it works" title="How it works">ⓘ</button>
 	</div>
 	<div class="aimRow">
@@ -225,6 +234,40 @@
 </section>
 
 <p id="toast" role="status" aria-live="polite"></p>
+
+<div id="wxDock" hidden>
+	<button id="wxScopeBtn" type="button" aria-label="Rain radar: open the map" title="Rain radar: open the map"><canvas id="wxScope" aria-hidden="true"></canvas></button>
+	<div class="wxSide">
+		<button id="wxPlayBtn" class="icon" type="button" aria-pressed="false" aria-label="Play the last hour and the next" title="Play the last hour and the next">▶</button>
+	</div>
+	<p id="wxCaption" role="status" aria-live="polite" hidden></p>
+</div>
+
+<dialog id="wxSheet" class="sheet" aria-labelledby="wxTitle">
+	<div class="inner">
+		<button class="close" type="button" aria-label="Close">✕</button>
+		<h2 id="wxTitle">Rain and storms nearby</h2>
+		<canvas id="wxBig" aria-label="Map of the rain round you, north up"></canvas>
+		<div class="wxTimeRow">
+			<button id="wxBigPlay" class="icon" type="button" aria-pressed="false" aria-label="Play the last hour and the next">▶</button>
+			<input id="wxSlider" type="range" min="-60" max="60" step="5" value="0" aria-label="Time: an hour ago to an hour ahead">
+			<button id="wxSheetNow" class="icon" type="button">Now</button>
+		</div>
+		<p id="wxSliderTime" class="small">Now</p>
+		<canvas id="wxLegend" aria-hidden="true"></canvas>
+		<p class="small legendWords"><span>Light</span><span>Moderate</span><span>Heavy</span><span>Storm</span><span>Extreme</span></p>
+		<p id="wxHere"></p>
+		<fieldset class="seg" id="wxRangeSet">
+			<legend>The radar circle reaches</legend>
+			<label><input type="radio" name="wxRange" value="50"> 50 km</label>
+			<label><input type="radio" name="wxRange" value="100"> 100 km</label>
+			<label><input type="radio" name="wxRange" value="200"> 200 km</label>
+		</fieldset>
+		<h3 id="wxListHead" hidden>Storms and heavy showers</h3>
+		<ol id="wxList" class="passes"></ol>
+		<p class="small">Arrows show where each storm will be in 30 minutes if it keeps going. Times ahead are a guess that the rain keeps its shape and speed: storms grow and die within an hour, so treat them as a rough guide. Radar from <a href="https://www.rainviewer.com/" rel="noopener">RainViewer</a>. Not a warning service: for warnings in Australia see the <a href="https://www.bom.gov.au/" rel="noopener">Bureau of Meteorology</a>.</p>
+	</div>
+</dialog>
 
 <dialog id="intro" class="sheet" aria-labelledby="introTitle" open>
 	<div class="inner">
@@ -273,22 +316,31 @@
 	<div class="inner">
 		<button class="close" type="button" aria-label="Close">✕</button>
 		<h2 id="setTitle">Settings</h2>
-		<label class="check" for="satOpt"><input type="checkbox" id="satOpt"> Show satellites</label>
-		<p class="small">The International Space Station, China's Tiangong, the Hubble Space Telescope and about 150 of the brightest satellites and old rocket stages, moving across the sky where they are now. A bright dot is one you could see with your eyes; a dim ring is in the Earth's shadow. Hide the Earth to see the ones under your feet.</p>
-		<fieldset class="seg" id="satWhich">
-			<legend>Which satellites</legend>
-			<label><input type="radio" name="satWhich" value="all"> All the bright ones</label>
-			<label><input type="radio" name="satWhich" value="famous"> The space stations and Hubble</label>
-		</fieldset>
-		<p id="satStatus" class="small" role="status" aria-live="polite"></p>
-		<div id="passBox" hidden>
-			<h3>When to see them</h3>
-			<p id="passNote" class="small"></p>
-			<ol id="passList" class="passes"></ol>
+		<div class="opt">
+			<label class="check" for="wxOpt"><input type="checkbox" id="wxOpt"> Show rain and storms nearby</label>
+			<details class="about"><summary aria-label="About rain and storms">About</summary><p class="small">The rain radar for 200 km round the place you're looking from, drawn in the sky where the rain is: a storm 40 km away stands on the horizon, about as tall as its strength suggests. Where each storm is heading, and when rain may reach you, is worked out on this phone from the last hour of radar. The radar circle at the bottom opens a map with the next hour. Radar from <a href="https://www.rainviewer.com/" rel="noopener">RainViewer</a>, which gathers national weather radars (the Bureau of Meteorology's in Australia). Just for fun: not a warning service.</p></details>
+			<p id="wxStatus" class="small" role="status" aria-live="polite"></p>
 		</div>
-		<label class="check" for="quakeOpt"><input type="checkbox" id="quakeOpt"> Show recent earthquakes</label>
-		<p class="small">The last seven days' earthquakes of magnitude 4.5 and above, inside the glass Earth at their true depth. While this is on, the list is downloaded from the US Geological Survey every few minutes.</p>
-		<p id="quakeStatus" class="small" role="status" aria-live="polite"></p>
+		<div class="opt">
+			<label class="check" for="satOpt"><input type="checkbox" id="satOpt"> Show satellites</label>
+			<details class="about"><summary aria-label="About satellites">About</summary><p class="small">The International Space Station, China's Tiangong, the Hubble Space Telescope and about 150 of the brightest satellites and old rocket stages, moving across the sky where they are now. A bright dot is one you could see with your eyes; a dim ring is in the Earth's shadow. Hide the Earth to see the ones under your feet.</p></details>
+			<fieldset class="seg" id="satWhich">
+				<legend>Which satellites</legend>
+				<label><input type="radio" name="satWhich" value="all"> All the bright ones</label>
+				<label><input type="radio" name="satWhich" value="famous"> The space stations and Hubble</label>
+			</fieldset>
+			<p id="satStatus" class="small" role="status" aria-live="polite"></p>
+			<div id="passBox" hidden>
+				<h3>When to see them</h3>
+				<p id="passNote" class="small"></p>
+				<ol id="passList" class="passes"></ol>
+			</div>
+		</div>
+		<div class="opt">
+			<label class="check" for="quakeOpt"><input type="checkbox" id="quakeOpt"> Show recent earthquakes</label>
+			<details class="about"><summary aria-label="About earthquakes">About</summary><p class="small">The last seven days' earthquakes of magnitude 4.5 and above, inside the glass Earth at their true depth. While this is on, the list is downloaded from the US Geological Survey every few minutes.</p></details>
+			<p id="quakeStatus" class="small" role="status" aria-live="polite"></p>
+		</div>
 		<p class="small kept">Settings are kept in this browser only.</p>
 	</div>
 </dialog>
@@ -302,7 +354,7 @@
 		<h3>The sky</h3>
 		<p>The sky is the same as on <a href="https://orrery.live/night-sky/">orrery.live's night sky</a>, worked out on your phone for this moment: by day it is blue and the stars are hidden, as they really are, unless Night mode is on. Things below the horizon, such as the Sun at night, keep their names, faint, where they sit beyond the far side of the Earth.</p>
 		<h3>The buttons</h3>
-		<p><b>Find</b> searches the Sun, the Moon, the planets, the named stars, the constellations, the satellites, the countries and the oceans; pick one and the view turns to it, or an arrow shows which way to point the phone. <b>Earth</b> hides the glass Earth to show the whole sky, including the half below the horizon, as a dark sky with its names. <b>☾</b> is Night mode: the sky is drawn as at night even in the daytime, so you can see the stars, the constellations and the Milky Way where they are, and the screen is much darker; with the camera on, the camera picture is dimmed so the stars still show over it. <b>Cam</b> shows the camera picture behind the view. <b>⚙</b> opens the settings: satellites and earthquakes. Tap the place at the top left to look from somewhere else. <b>Share</b>, on the card, sends a link to the place and to what you're looking at: whoever opens it is turned to the same thing, as the sky is then. The place in it is rounded to about a kilometre, and your GPS position or a street address you searched for isn't named.</p>
+		<p><b>Find</b> searches the Sun, the Moon, the planets, the named stars, the constellations, the satellites, the countries and the oceans; pick one and the view turns to it, or an arrow shows which way to point the phone. <b>Earth</b> hides the glass Earth to show the whole sky, including the half below the horizon, as a dark sky with its names. <b>☾</b> is Night mode: the sky is drawn as at night even in the daytime, so you can see the stars, the constellations and the Milky Way where they are, and the screen is much darker; with the camera on, the camera picture is dimmed so the stars still show over it. <b>Cam</b> shows the camera picture behind the view. <b>⚙</b> opens the settings: rain and storms, satellites and earthquakes. Tap the place at the top left to look from somewhere else. <b>Share</b>, on the card, sends a link to the place and to what you're looking at: whoever opens it is turned to the same thing, as the sky is then. The place in it is rounded to about a kilometre, and your GPS position or a street address you searched for isn't named.</p>
 		<h3>Why it looks back to front</h3>
 		<p>You are seeing the far side from inside the Earth, so the map is the mirror image of the one you know, just as a sign reads backwards from behind a window. The names are written the right way round so you can read them.</p>
 		<h3>The glow</h3>
@@ -313,10 +365,12 @@
 		<h3>Satellites</h3>
 		<p>Turn on <b>Show satellites</b>, in the settings (⚙), and the International Space Station, China's Tiangong space station, the Hubble Space Telescope and about 150 of the brightest satellites and old rocket stages move across the sky where they are right now. A bright, warm dot is one you could see with your eyes: it is in sunlight while your sky is dark, which is why satellites show up in the first hours after dusk and before dawn. A faint dot is in sunlight but the sky is too bright to see it, and a dim ring has gone into the Earth's shadow, where it is dark even though it is still overhead. Put the circle on one and the card says what it is, when it was launched, how high it is and how far away. Hide the Earth and the satellites below your horizon show too, in lilac, under your feet: the card then says which country or ocean each one is over.</p>
 		<p>The settings list when the ISS, Tiangong and Hubble next pass over where you are while it is dark enough to see them, for the next five days: when each one appears, how high it climbs and where it goes, and whether it vanishes into the Earth's shadow before it sets. Tap one and the view turns to where it will appear. The times are on this phone's clock. Hubble orbits close to the equator, so from far north or south it never rises high enough. The orbits come from CelesTrak, which updates them every two hours; this site keeps a copy so your phone asks this site, not CelesTrak. The positions are worked out on your phone with the standard SGP4 orbit model, to within a few kilometres for a fresh orbit.</p>
+		<h3>Rain and storms</h3>
+		<p>Turn on <b>Show rain and storms nearby</b> in the settings (⚙) and the weather radar for 200 km round you is drawn in the sky where the rain really is, coloured by how heavy it is: pale blue for light rain, through green and yellow, to red and magenta in a storm's core. Radar can't see how tall a storm is, so its height is guessed from its strength: light rain reaches a few km up, a strong storm 12 to 15 km. Over the curve of the Earth, a storm 40 km away then stands well up from the horizon, and one 150 km away is a low hump on it. The page also works out, from the last hour of radar, which way the rain is moving, and says where each storm is heading and when rain may reach you. Radar cores of 45 dBZ and more, about 25 mm of rain an hour, are called thunderstorms, since cores that strong nearly always come with lightning.</p>
 		<h3>Your privacy</h3>
-		<p>Your GPS position and the camera picture are used only on your phone and never leave it. Find searches only on your phone. When you search for a place to look from, the words you type are sent to Photon (OpenStreetMap data, run by komoot), or to Open-Meteo's place finder if Photon fails, and nothing else. With earthquakes turned on, the page downloads the US Geological Survey's public list, the same list for everyone; your position is not sent. With satellites turned on, it downloads this site's copy of the satellites' orbits, again the same for everyone. A link that starts somewhere else carries that place after a #, which browsers keep to themselves rather than sending to the website. Share makes such a link: the place in it is rounded to about a kilometre, and your GPS position or a street address you searched for goes without its name.</p>
+		<p>Your GPS position and the camera picture are used only on your phone and never leave it. Find searches only on your phone. When you search for a place to look from, the words you type are sent to Photon (OpenStreetMap data, run by komoot), or to Open-Meteo's place finder if Photon fails, and nothing else. With earthquakes turned on, the page downloads the US Geological Survey's public list, the same list for everyone; your position is not sent. With satellites turned on, it downloads this site's copy of the satellites' orbits, again the same for everyone. With rain and storms turned on, it downloads the radar pictures of your area from RainViewer: each covers about 550 km, so RainViewer learns roughly which region you are in, not where you are. A link that starts somewhere else carries that place after a #, which browsers keep to themselves rather than sending to the website. Share makes such a link: the place in it is rounded to about a kilometre, and your GPS position or a street address you searched for goes without its name.</p>
 		<h3>How it's worked out</h3>
-		<p>The satellite picture is NASA's Blue Marble (public domain), and places come from Natural Earth's country outlines, the same as on <a href="https://whatsacross.com/">What's Across</a>. Your phone's compass is corrected from magnetic to true north with the World Magnetic Model 2025. The Earth is treated as a perfect sphere, and phone compasses are only good to a few degrees, so a far-away place can be a few hundred km off. The layers the line of sight passes through come from the Preliminary Reference Earth Model (Dziewonski and Anderson, 1981). Earthquakes: the <a href="https://earthquake.usgs.gov/earthquakes/feed/">US Geological Survey's real-time feed</a> (public domain); wave times from the ak135 model (Kennett, Engdahl and Buland, 1995).</p>
+		<p>The satellite picture is NASA's Blue Marble (public domain), and places come from Natural Earth's country outlines, the same as on <a href="https://whatsacross.com/">What's Across</a>. Your phone's compass is corrected from magnetic to true north with the World Magnetic Model 2025. The Earth is treated as a perfect sphere, and phone compasses are only good to a few degrees, so a far-away place can be a few hundred km off. The layers the line of sight passes through come from the Preliminary Reference Earth Model (Dziewonski and Anderson, 1981). Earthquakes: the <a href="https://earthquake.usgs.gov/earthquakes/feed/">US Geological Survey's real-time feed</a> (public domain); wave times from the ak135 model (Kennett, Engdahl and Buland, 1995). Rain radar: <a href="https://www.rainviewer.com/">RainViewer</a>, which gathers national weather radars (the Bureau of Meteorology's in Australia).</p>
 		<p>The planets come from the VSOP87 planetary theory and the Moon from Meeus's lunar theory, both checked against JPL Horizons. Star data: <a href="https://codeberg.org/astronexus/hyg">HYG database</a> (CC BY-SA 4.0). Constellation figures: <a href="https://github.com/ofrohn/d3-celestial">d3-celestial</a> (BSD-3). Constellation boundaries: IAU (Delporte 1930) via Roman (1987), CDS VI/42. Milky Way: <a href="https://svs.gsfc.nasa.gov/4851">NASA/Goddard Space Flight Center Scientific Visualization Studio</a>, Deep Star Maps 2020; Gaia DR2: ESA/Gaia/DPAC. Satellite orbits: <a href="https://celestrak.org/">CelesTrak</a>, worked out with <a href="https://github.com/shashwatak/satellite-js">satellite.js</a> (MIT).</p>
 		<h3 id="faq">Questions</h3>
 		<!-- Keep these word for word the same as the FAQPage JSON-LD in <head> (page-test.js checks). -->
@@ -339,10 +393,12 @@
 			<p>Yes, if you turn them on: tap ⚙ and tick Show recent earthquakes. The last seven days' earthquakes of magnitude 4.5 and above, from the US Geological Survey's public list, then appear inside the glass Earth where they happened, each at its real depth. Put the circle on one and the card gives its strength, place and depth, how far it is from you through the Earth, and an estimate of how long its waves took to reach you. The list is published some minutes after each earthquake, so it is a look back, not a warning.</p>
 			<h4>Can it show the International Space Station?</h4>
 			<p>Yes. Tap ⚙ and tick Show satellites: the ISS, China's Tiangong space station, the Hubble Space Telescope and about 150 of the brightest satellites and old rocket stages then move across the sky where they really are. A bright dot is one you could see with your eyes right now; a dim ring is in the Earth's shadow. Settings also lists when the space stations and Hubble next pass over where you are while it is dark, and Find turns the view to any of them. Hide the Earth and you see the ones below your horizon too, under your feet.</p>
+			<h4>Can it show rain and storms near me?</h4>
+			<p>Yes. Tap ⚙ and tick Show rain and storms nearby: the weather radar for 200 km round you is then drawn in the sky where the rain really is, coloured by how heavy it is, with each storm named, how far away it is and where it is heading. The card says when rain may reach you, and the radar circle at the bottom opens a map that plays the last hour and the next. The radar comes from RainViewer, which gathers national weather radars, the Bureau of Meteorology's in Australia. It is a rough guide, not a warning service.</p>
 			<h4>Does it work without signal?</h4>
-			<p>Yes, apart from the place search and the earthquake list; the satellites use the last orbits it downloaded. Open it once with a connection, and after that the sky and the glass Earth work without one. To keep it handy, add it to your home screen: in Safari tap Share, then Add to Home Screen; in Chrome, choose Install app or Add to Home screen from the menu.</p>
+			<p>Yes, apart from the place search, the earthquake list and the rain radar; the satellites use the last orbits it downloaded. Open it once with a connection, and after that the sky and the glass Earth work without one. To keep it handy, add it to your home screen: in Safari tap Share, then Add to Home Screen; in Chrome, choose Install app or Add to Home screen from the menu.</p>
 			<h4>Does it send my location anywhere?</h4>
-			<p>No. Your GPS position and the camera picture are used only on your phone. The only thing that goes online is a place name you type into the &quot;looking from&quot; search, which is looked up by Photon (OpenStreetMap data) or Open-Meteo's place finder. If you turn on earthquakes, the page downloads the US Geological Survey's public list, the same for everyone, and your position is not sent. If you share a view, the link goes only where you send it, with the place rounded to about a kilometre and no name for your GPS position or a street address.</p>
+			<p>No. Your GPS position and the camera picture are used only on your phone. The only thing that goes online is a place name you type into the &quot;looking from&quot; search, which is looked up by Photon (OpenStreetMap data) or Open-Meteo's place finder. If you turn on earthquakes, the page downloads the US Geological Survey's public list, the same for everyone, and your position is not sent. If you turn on rain and storms, the radar pictures of your area come from RainViewer, which learns roughly which region you are in, not where you are. If you share a view, the link goes only where you send it, with the place rounded to about a kilometre and no name for your GPS position or a street address.</p>
 		</div>
 		<p class="note">Just for fun. More on <a href="/antipodes/">antipodes: what is on the other side of the world</a>. To name the hills, mountains and towns on your horizon instead, see <a href="https://scanthehorizon.app/">Scan the Horizon</a>. More tools at <a href="https://games.adamwoodland.com/">Adam's Arcade</a>. Made by <a href="https://adamwoodland.com/">Adam Woodland</a> · <a href="https://adamwoodland.com/privacy.html">Privacy</a>. Design, code and content developed with the assistance of AI (Anthropic Claude).</p>
 	</div>

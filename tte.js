@@ -28,6 +28,8 @@ import * as Q from './quakes.js';
 import * as SKY from './skyview.js';
 import * as SAT from './sats.js';
 import * as SATV from './satview.js';
+import * as W from './wx.js';
+import * as WXV from './wxview.js';
 import { dateToDays } from './guide-orbits.js';
 import { geocode } from './places.js';
 import { paintGlobe, paintOverlay, labelPoints, OCEANS } from './texture.js';
@@ -101,6 +103,8 @@ const S = {
 	quakes: false,                // the earthquakes setting (off unless the visitor turns it on)
 	sats: false,                  // the satellites setting (off unless the visitor turns it on)
 	satWhich: 'all',              // 'all' the bright ones, or only the 'famous' three
+	wx: false,                    // the rain and storms setting (off unless the visitor turns it on)
+	wxRange: 100,                 // the radar circle's range, km: 50, 100 or 200
 	target: null,                 // what Find is pointing to: { kind, key, name, v (Earth-fixed, for places on Earth), d (a fixed sky direction: where a pass begins) }
 };
 const src = new OrientationSource();
@@ -125,6 +129,7 @@ function setPlace(p) {
 	$('placeName').textContent = p.name;
 	quakeGeometry(); // each earthquake's direction, distance and wave times from here
 	if (S.sats) computePasses(true); // the satellites' passes over here
+	if (S.wx) wxPlaceChanged();      // the radar round here
 }
 
 // ---- Renderer -------------------------------------------------------------------------------------------
@@ -140,6 +145,8 @@ try {
 } catch (e) { S.nogl = true; }
 SKY.attach(renderer, $('labels'));
 SATV.init($('labels'));
+WXV.init(renderer);
+WXV.initLabels($('labels'));
 if (renderer) {
 	// sat: the imagery (until it arrives, satMix eases 0 → 1 over a plain ocean colour);
 	// overlay: the coastlines, borders and graticule, with alpha.
@@ -220,7 +227,7 @@ if (renderer) {
 
 function resize() {
 	const w = innerWidth, h = innerHeight;
-	if (renderer) { renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); renderer.setSize(w, h, false); SKY.setPixelRatio(renderer.getPixelRatio()); SATV.setPixelRatio(renderer.getPixelRatio()); quakeDots.material.uniforms.pr.value = renderer.getPixelRatio(); }
+	if (renderer) { renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); renderer.setSize(w, h, false); SKY.setPixelRatio(renderer.getPixelRatio()); SATV.setPixelRatio(renderer.getPixelRatio()); quakeDots.material.uniforms.pr.value = renderer.getPixelRatio(); WXV.resize(w, h); }
 	camera.aspect = w / h;
 	setFov();
 }
@@ -448,6 +455,7 @@ function start(withCamera) {
 	keepAwake();
 	S.started = true;
 	closeSheet($('intro'));
+	dockUi();
 	return orient;
 }
 $('startBtn').addEventListener('click', () => start(true));
@@ -482,7 +490,7 @@ for (const sh of document.querySelectorAll('dialog.sheet')) {
 }
 $('intro').addEventListener('cancel', (e) => e.preventDefault());
 $('infoBtn').addEventListener('click', () => openSheet($('about')));
-$('setBtn').addEventListener('click', () => { quakeStatus(); satStatus(); computePasses(false); renderPasses(); openSheet($('setSheet')); });
+$('setBtn').addEventListener('click', () => { quakeStatus(); satStatus(); wxStatus(); computePasses(false); renderPasses(); openSheet($('setSheet')); });
 $('placeBtn').addEventListener('click', () => openSheet($('placeSheet')));
 $('gpsBtn').addEventListener('click', () => { askLocation(false); closeSheet($('placeSheet')); });
 $('findBtn').addEventListener('click', () => { findIndex = null; openSheet($('findSheet')); $('findInput').select(); });
@@ -527,8 +535,8 @@ $('placeForm').addEventListener('submit', async (e) => {
 });
 
 // The globe on or off (off shows the full sky: below the horizon the dark sky beyond the far side
-// of the Earth, with its stars and names), Night mode, and the settings: earthquakes and satellites.
-// Remembered in this browser only.
+// of the Earth, with its stars and names), Night mode, and the settings: rain and storms (with the
+// radar circle's range), earthquakes and satellites. Remembered in this browser only.
 const PREFS = 'lud-prefs-v1';
 // Each field is kept only if it is a boolean (satWhich: one of its two words); anything else stored
 // under the key (true, 1, "text", [], a field of the wrong type) is ignored.
@@ -541,6 +549,8 @@ try {
 		if (typeof raw.quakes === 'boolean') prefs.quakes = raw.quakes;
 		if (typeof raw.sats === 'boolean') prefs.sats = raw.sats;
 		if (raw.satWhich === 'all' || raw.satWhich === 'famous') prefs.satWhich = raw.satWhich;
+		if (typeof raw.wx === 'boolean') prefs.wx = raw.wx;
+		if ([50, 100, 200].includes(raw.wxRange)) prefs.wxRange = raw.wxRange;
 	}
 } catch (e) { prefs = {}; }
 function savePrefs() { try { localStorage.setItem(PREFS, JSON.stringify(prefs)); } catch (e) { /* private mode: not kept */ } }
@@ -592,6 +602,7 @@ function buildFindIndex() {
 	const now = Date.now();
 	for (const q of quakes) items.push({ kind: 'earth', key: 'quake:' + q.id, name: quakeName(q), sub: `${cap(q.place)} · ${Q.ago(now - q.time)}`, v: q.v, rank: 3 + (10 - q.mag) / 10, place: q.place });
 	items.push(...satFindItems());
+	items.push(...wxFindItems());
 	for (const it of items) { it.f = fold(it.name); it.fa = it.also ? fold(it.also) : ''; it.fp = it.place ? fold(it.place) : ''; }
 	findHasEarth = labels.length > 0;
 	return items;
@@ -639,6 +650,7 @@ function setTarget(t) {
 function pickTarget(it) {
 	closeSheet($('findSheet'));
 	if (it.kind === 'sat') { pickSat(it); return; }
+	if (it.kind === 'wx' || it.kind === 'wxon') { pickWx(it); return; }
 	if (it.kind === 'earth' && !S.globe) setGlobe(true);
 	setTarget({ kind: it.kind, key: it.key, name: it.name, v: it.v });
 	const d = targetDir();
@@ -676,6 +688,8 @@ function viewSubject() {
 	if (qk) return { name: quakeName(qk), earth: true, d: null };
 	const st = satAt();
 	if (st) return { name: st.name, earth: false, d: null };
+	const wh = wxAt();
+	if (wh) return { name: wh.cell ? wh.cell.name : cap(W.rainWord(wh.dbz)), earth: false, d: null };
 	if (S.globe && !!L.hit && L.dep >= EARTH_FROM) return { name: S.ready ? cap(G.whereIs(L.hit.lat, L.hit.lon).name) : '', earth: true, d: null };
 	return { name: SKY.describe(L.fwd).name, earth: false, d: null };
 }
@@ -1300,6 +1314,406 @@ $('satWhich').disabled = true;
 setSatWhich(prefs.satWhich || 'all');
 setSats(prefs.sats === true);
 
+// ---- Rain and storms: a setting, off by default -------------------------------------------------------------------
+// The radar for 200 km round the place the view is from, from RainViewer's free Weather Maps API (the
+// last hour, every 10 minutes; national radars, the Bureau of Meteorology's in Australia), worked into a
+// grid, a motion and storm cells by wx.js, and drawn by wxview.js: in the sky where the rain is, as tall
+// as its strength suggests, with each storm's name, distance and where it's heading; and in a small
+// radar circle above the card (the way you face at the top), which opens a bigger map with a time slider.
+// The moment shown is now (the latest radar, 5 to 15 minutes old, moved on along the motion), or, while
+// playing or sliding, any moment from an hour ago (between the frames, moved, so the rain slides) to an
+// hour ahead (the latest moved on: a forecast that assumes the rain keeps its shape and speed).
+//
+// With the setting off nothing is asked of RainViewer. While it is on: its list of frames every 5 minutes
+// (while the page is showing), and the four map tiles of each new frame, plus the coverage tiles once per
+// place; about 33 requests when turned on (RainViewer allows 100 a minute). The tiles name an area about
+// 550 km across, not where you are; the browser keeps them (RainViewer lets them be kept for two days).
+const WX_EVERY = 5 * 60000, WX_NOW_EVERY = 60000;
+const WX = {
+	lay: null, layPlace: null,      // the grid's layout, and the place it was made for
+	cache: new Map(),               // frame time (s) → its cleaned grid (or null if no tile came)
+	frames: [],                     // [{ time, grid }] oldest … latest
+	mo: null,                       // the motion (wx.js)
+	cov: null,                      // { here, frac } radar coverage, or null if unknown
+	busy: false, seq: 0, timer: 0, error: '', fetchedAt: 0, hint: false,
+	now: null,                      // what is shown: { grid, packed, cells, lab, here, nearest, has, t, kind }
+	t: null,                        // minutes from now being shown; null: live
+	play: null,                     // { start } while the hour-ago-to-hour-ahead loop plays
+	buf: { a: new Float32Array(W.N * W.N), b: new Float32Array(W.N * W.N), packed: new Uint8Array(W.N * W.N * 4), tmp: new Float32Array(W.N * W.N) },
+	lastCompute: 0, lastScope: 0, scopeKey: '',
+};
+const round5 = (m) => Math.max(5, Math.round(m / 5) * 5);
+const yieldFrame = () => new Promise((ok) => setTimeout(ok, 0));
+async function fetchTimed(url, opts = {}) {
+	const ctl = typeof AbortController === 'function' ? new AbortController() : null, kill = ctl && setTimeout(() => ctl.abort(), 20000);
+	try {
+		const r = await fetch(url, { credentials: 'omit', ...opts, signal: ctl ? ctl.signal : undefined });
+		if (!r.ok) throw new Error(r.status);
+		return r;
+	} finally { if (kill) clearTimeout(kill); }
+}
+async function fetchTile(url, decode) {
+	const r = await fetchTimed(url);
+	const png = await W.decodePng(await r.arrayBuffer());
+	if (png.w !== W.TILE || png.h !== W.TILE) throw new Error('tile size');
+	return decode(png.rgba);
+}
+// Radar coverage round the place: whether a radar reaches it, and how much of the 400 km square.
+async function loadCoverage(lay) {
+	const per = await Promise.all(lay.tiles.map((t) => fetchTile(W.coverageUrl(t.x, t.y), W.tileCoverage).catch(() => null)));
+	if (!per.some(Boolean)) return null;
+	const g = W.gather(lay, per, new Uint8Array(W.N * W.N));
+	let n = 0;
+	for (const v of g) n += v;
+	return { here: g[(W.N / 2) * W.N + W.N / 2] === 1, frac: n / g.length };
+}
+async function loadRadar() {
+	if (WX.busy || !S.wx) return;
+	const mine = ++WX.seq;
+	WX.busy = true;
+	wxStatus();
+	try {
+		const maps = await (await fetchTimed(W.API, { cache: 'no-cache' })).json();
+		if (mine !== WX.seq || !S.wx) return;
+		const host = maps && maps.host;
+		if (host !== 'https://tilecache.rainviewer.com') throw new Error('host');
+		const past = ((maps.radar && maps.radar.past) || []).filter((f) => f && Number.isFinite(f.time) && /^\/v2\/radar\/[0-9a-z]+$/.test(f.path || '')).slice(-W.FRAMES);
+		if (!past.length) throw new Error('no frames');
+		const place = S.place;
+		if (WX.layPlace !== place) { WX.lay = W.layout(place.lat, place.lon); WX.layPlace = place; WX.cache.clear(); WX.cov = undefined; }
+		const lay = WX.lay;
+		if (WX.cov === undefined) WX.cov = await loadCoverage(lay);
+		for (const f of past) {
+			if (WX.cache.has(f.time)) continue;
+			const per = await Promise.all(lay.tiles.map((t) => fetchTile(W.tileUrl(host, f.path, t.x, t.y), W.tileDbz).catch(() => null)));
+			if (mine !== WX.seq || !S.wx || WX.lay !== lay) return;
+			// A frame with a tile missing is left out (half a picture would look like rain vanishing), and asked for again next time.
+			if (per.every(Boolean)) WX.cache.set(f.time, W.gather(lay, per));
+			await yieldFrame();
+		}
+		const keep = new Set(past.map((f) => f.time));
+		for (const k of [...WX.cache.keys()]) if (!keep.has(k)) WX.cache.delete(k);
+		const frames = past.map((f) => ({ time: f.time, grid: WX.cache.get(f.time) || null }));
+		if (!frames.some((f) => f.grid)) throw new Error('no tiles');
+		W.clean(frames.map((f) => f.grid));
+		await yieldFrame();
+		WX.mo = W.motion(frames.map((f) => f.grid));
+		WX.frames = frames; WX.fetchedAt = Date.now(); WX.error = '';
+		wxCompute();
+	} catch (e) {
+		if (mine !== WX.seq || !S.wx) return;
+		WX.error = 'net';
+	} finally {
+		if (mine === WX.seq) WX.busy = false;
+		wxStatus();
+	}
+}
+function wxPlaceChanged() {
+	WX.seq++; WX.busy = false; WX.frames = []; WX.mo = null; WX.now = null; WX.layPlace = null;
+	WXV.setGrid(WX.buf.packed.fill(0), false);
+	loadRadar();
+}
+function setWx(on) {
+	S.wx = !!on;
+	prefs.wx = S.wx;
+	savePrefs();
+	$('wxOpt').checked = S.wx;
+	clearInterval(WX.timer);
+	WX.timer = 0;
+	WXV.setShown(S.wx);
+	if (S.wx) {
+		loadRadar();
+		WX.timer = setInterval(() => { if (document.visibilityState === 'visible') loadRadar(); }, WX_EVERY);
+	} else {
+		WX.seq++; WX.busy = false; WX.frames = []; WX.mo = null; WX.now = null; WX.error = ''; WX.t = null; WX.play = null;
+		WXV.setGrid(WX.buf.packed.fill(0), false);
+		WXV.hideLabels();
+		if (S.target && String(S.target.key).startsWith('wx:')) setTarget(null);
+	}
+	findIndex = null;
+	wxStatus();
+	dockUi();
+}
+function setWxRange(km) {
+	S.wxRange = [50, 100, 200].includes(km) ? km : 100;
+	prefs.wxRange = S.wxRange;
+	savePrefs();
+	for (const r of document.querySelectorAll('input[name="wxRange"]')) r.checked = +r.value === S.wxRange;
+	WX.scopeKey = '';
+}
+document.addEventListener('visibilitychange', () => { if (S.wx && document.visibilityState === 'visible' && Date.now() - WX.fetchedAt > WX_EVERY) loadRadar(); });
+
+// The moment shown: { grid, t (s), kind: 'radar' | 'now' | 'forecast' }, or null with no radar yet.
+const latestFrame = () => { for (let k = WX.frames.length - 1; k >= 0; k--) if (WX.frames[k].grid) return WX.frames[k]; return null; };
+function wxMoment() {
+	const fr = WX.frames.filter((f) => f.grid), last = latestFrame();
+	if (!last || !WX.mo) return null;
+	const nowS = Date.now() / 1000, t = nowS + (WX.t || 0) * 60;
+	if (t >= last.time) return { grid: W.advect(last.grid, WX.mo, (t - last.time) / 60, WX.buf.a), t, kind: WX.t > 0 ? 'forecast' : 'now' };
+	if (t <= fr[0].time) { WX.buf.a.set(fr[0].grid); return { grid: WX.buf.a, t: fr[0].time, kind: 'radar' }; }
+	let k = fr.length - 2;
+	while (k > 0 && fr[k].time > t) k--;
+	const a = fr[k], b = fr[k + 1], gap = (b.time - a.time) / 60;
+	return { grid: W.between(a.grid, b.grid, (t - a.time) / (b.time - a.time), WX.mo, WX.buf.a, WX.buf.b, gap), t, kind: 'radar' };
+}
+// Works out and shows the moment: the sky's texture, the radar circle's picture, the cells, the forecast here.
+function wxCompute() {
+	WX.lastCompute = performance.now();
+	const m = wxMoment();
+	if (!m) { WX.now = null; return; }
+	let has = false;
+	for (let c = 0; c < m.grid.length; c++) if (m.grid[c] >= 12) { has = true; break; }
+	const packed = W.pack(m.grid, WX.buf.packed, WX.buf.tmp);
+	WXV.setGrid(packed, has);
+	WXV.setScopeGrid(m.grid);
+	const live = WX.t === null, last = latestFrame(), cl = W.cells(m.grid, WX.mo);
+	WX.now = {
+		packed, cells: cl.list, lab: cl.lab, has, t: m.t, kind: m.kind, live,
+		here: live ? W.here(last.grid, (Date.now() / 1000 - last.time) / 60, WX.mo) : WX.now && WX.now.here,
+		nearest: W.nearestRain(m.grid),
+	};
+	WX.scopeKey = '';
+	if (live) findIndex = null;
+}
+// Shows a moment (minutes from now; null: live): at once, or (soon) at the next frame that is free, so
+// dragging the slider doesn't queue up a sum per step.
+function setWxTime(min, soon) {
+	WX.t = min === null || min === undefined ? null : Math.max(-60, Math.min(60, min));
+	const sl = $('wxSlider');
+	if (sl && !soon) sl.value = String(WX.t === null ? 0 : WX.t);
+	if (soon) { WX.dirty = true; return; }
+	WX.dirty = false;
+	wxCompute();
+	wxSheetText();
+}
+// The hour ago to the hour ahead, once round (8 seconds), then back to now.
+function wxPlay(on) {
+	WX.play = on && WX.frames.length ? { start: performance.now() } : null;
+	if (!WX.play) setWxTime(null);
+	for (const b of [$('wxPlayBtn'), $('wxBigPlay')]) { b.setAttribute('aria-pressed', String(!!WX.play)); b.textContent = WX.play ? '❚❚' : '▶'; }
+}
+const timeWord = (t) => hm(new Date(t * 1000));
+
+// Per frame: the play loop, now moved on each minute, the ⚡ timer, and the radar circle.
+function wxTick(now) {
+	if (!S.wx) return;
+	if (WX.play) {
+		const k = (now - WX.play.start) / 8000;
+		if (k >= 1) wxPlay(false);
+		else { const min = Math.round((-60 + 120 * k) / 2.5) * 2.5; if (min !== WX.t && now - WX.lastCompute > 120) setWxTime(min); }
+	} else if (WX.dirty && now - WX.lastCompute > 100) { WX.dirty = false; wxCompute(); wxSheetText(); }
+	else if (WX.t === null && WX.frames.length && now - WX.lastCompute > WX_NOW_EVERY) wxCompute();
+	if (!$('wxDock').hidden && now - WX.lastScope > 40) {
+		WX.lastScope = now;
+		const L = S.look, az = L ? L.az : 0, key = `${Math.round(az * 2)}|${S.wxRange}|${WX.now ? WX.now.t : 0}|${Math.round(camera.fov)}|${S.ready ? 1 : 0}`;
+		if (key !== WX.scopeKey) { WX.scopeKey = key; drawScope($('wxScope'), az, false); }
+		wxCaption();
+	}
+	if ($('wxSheet').open && now - (WX.lastBig || 0) > 100) { WX.lastBig = now; drawScope($('wxBig'), 0, true); }
+}
+// The horizontal field of view, degrees.
+const hfov = () => 2 * Math.atan(Math.tan(camera.fov * DEG / 2) * camera.aspect) / DEG;
+function drawScope(cv, up, big) {
+	const L = S.look, cov = WX.cov;
+	if (S.ready && WX.landFor !== S.place) { WX.landFor = S.place; WXV.setScopeLand(S.place.lat, S.place.lon, G.ringsNear(S.place.lat, S.place.lon, 320)); }
+	WXV.drawScope(cv, {
+		up: big ? 0 : (L ? L.az : 0), view: L ? { az: L.az, fov: hfov() } : null, rangeKm: S.wxRange, big,
+		cells: WX.now ? WX.now.cells : [],
+		dark: !!cov && !cov.here && cov.frac < 0.05, darkText: 'No radar here',
+	});
+}
+
+// ---- The words -------------------------------------------------------------------------------------------------
+function trackShort(c) {
+	const t = c.track;
+	return t.kind === 'here' ? 'over you now' : t.kind === 'coming' ? `heading your way · ~${round5(t.min)} min`
+		: t.kind === 'passing' ? `passing ${t.km < 12 ? 'close by' : `${nf(t.km)} km ${point(t.sideAz)}`}` : t.kind === 'away' ? 'moving away'
+		: t.kind === 'still' ? 'hardly moving' : '';
+}
+function trackLong(c) {
+	const t = c.track;
+	return t.kind === 'here' ? 'It is over you now.'
+		: t.kind === 'coming' ? `Heading your way: it could reach you in about ${round5(t.min)} minutes, if it keeps going as it is.`
+		: t.kind === 'passing' ? `It should pass about ${nf(t.km)} km to the ${t.side} of you in about ${round5(t.min)} minutes.`
+		: t.kind === 'away' ? 'It is moving away from you.'
+		: t.kind === 'still' ? 'It is hardly moving.'
+		: 'It is too far off to say whether it will reach you.';
+}
+function trackTitle(c) {
+	const t = c.track;
+	return t.kind === 'here' ? 'Over you now' : t.kind === 'coming' ? `Here in ~${round5(t.min)} min` : t.kind === 'passing' ? 'Passing by'
+		: t.kind === 'away' ? 'Moving away' : t.kind === 'still' ? 'Hardly moving' : 'Far off';
+}
+function radarWhen() {
+	const last = latestFrame();
+	if (!last) return '';
+	const age = Math.max(0, Math.round((Date.now() / 1000 - last.time) / 60));
+	return `Radar from ${timeWord(last.time)} (${age} min ago), moved on to now`;
+}
+// The forecast here in one line (the caption) or a sentence or two (the sheet).
+function hereLine(long) {
+	const n = WX.now, cov = WX.cov;
+	if (cov && !cov.here) return long ? 'No weather radar reaches this place, so there is nothing to show here.' : 'No radar reaches here';
+	if (!n || !n.here) return '';
+	const h = n.here, word = (z) => (z >= W.STORM_DBZ ? 'a storm' : z >= 40 ? 'heavy rain' : 'rain');
+	if (h.raining) {
+		const what = W.rainWord(h.now);
+		if (!long) return `${cap(what)} here now${h.ease ? ` · easing in ~${round5(h.ease)} min` : ''}`;
+		return `${cap(what)} here now${h.now >= W.STORM_DBZ ? ', with lightning likely' : ''}. ${h.ease ? `It should ease in about ${round5(h.ease)} minutes.` : 'No sign of it easing within the hour and a half.'}`;
+	}
+	if (h.arrive) {
+		const what = word(h.peak);
+		if (!long) return `${cap(what)} here in ~${round5(h.arrive)} min`;
+		return `${cap(what)} could reach you in about ${round5(h.arrive)} minutes${h.peak >= W.STORM_DBZ ? ', with lightning likely' : ''}, if it keeps moving as it is. Storms change fast, so treat it as a rough guide.`;
+	}
+	const nr = n.nearest;
+	if (!nr) return long ? 'No rain within 200 km.' : 'No rain within 200 km';
+	if (!long) return `Dry for the next hour · rain ${nf(nr.km)} km ${point(nr.az)}`;
+	return `No rain on its way here in the next hour and a half. The nearest rain is ${nf(nr.km)} km to the ${W.pointWord(nr.az)}.`;
+}
+function wxCaption() {
+	const el = $('wxCaption');
+	let text;
+	if (WX.play || WX.t !== null) text = WX.now ? `${timeWord(WX.now.t)} · ${WX.now.kind === 'forecast' ? 'forecast' : WX.now.kind === 'now' ? 'now' : 'radar'}` : '';
+	else if (!WX.frames.length) text = WX.busy ? 'Getting the radar…' : WX.error ? 'The radar didn’t arrive' : '';
+	else text = hereLine(false);
+	if (el.textContent !== text) el.textContent = text;
+	el.hidden = !text;
+}
+// The line under the setting.
+function wxStatus() {
+	const el = $('wxStatus');
+	if (!S.wx) { el.textContent = ''; return; }
+	if (!WX.frames.length) {
+		el.textContent = WX.busy ? 'Getting the radar…' : WX.error ? 'The radar didn’t arrive. Check the connection: it will be tried again in a few minutes.' : '';
+		return;
+	}
+	const n = WX.now, mo = WX.mo, cov = WX.cov, storms = n ? n.cells.filter((c) => c.storm).length : 0, showers = n ? n.cells.length - storms : 0;
+	const drift = mo && mo.global.n ? ` Rain is moving ${W.pointWord(W.bearing(mo.global.vx, mo.global.vy))} at about ${nf(Math.hypot(mo.global.vx, mo.global.vy) * 60)} km/h.` : '';
+	const count = !n ? '' : !n.has ? ' No rain within 200 km.' : ` Within 200 km: ${storms ? `${storms} thunderstorm${storms === 1 ? '' : 's'}` : 'no thunderstorms'}${showers ? `, ${showers} heavier shower${showers === 1 ? '' : 's'}` : ''}.`;
+	const c = cov ? (cov.here ? (cov.frac < 0.98 ? ` Radar reaches ${Math.round(cov.frac * 100)}% of that area.` : '') : ' No weather radar reaches this place.') : '';
+	el.textContent = `${radarWhen()}.${count}${drift}${c}${WX.error ? ' (The latest update didn’t arrive: it will be tried again.)' : ''}`;
+}
+$('wxOpt').addEventListener('change', (e) => { WX.hint = e.target.checked; setWx(e.target.checked); });
+for (const r of document.querySelectorAll('input[name="wxRange"]')) r.addEventListener('change', () => { if (r.checked) setWxRange(+r.value); });
+$('setSheet').addEventListener('close', () => {
+	if (WX.hint && S.wx) toast('Rain and storms are on: look along the horizon, and see the radar circle at the bottom', 6000);
+	WX.hint = false;
+});
+
+// ---- The card --------------------------------------------------------------------------------------------------
+// What the reticle's line of sight passes through: the first rain on it that shows (as the sky draws it),
+// and the storm cell there (or right beside it), if any.
+function wxAt() {
+	const L = S.look, n = WX.now;
+	if (!S.wx || !n || !n.has || !L) return null;
+	const r = W.ray(n.packed, L.fwd);
+	if (!r || !r.hit || r.alpha < 0.15) return null;
+	const c0 = r.hit.c, i0 = c0 % W.N, j0 = (c0 / W.N) | 0;
+	let id = -1;
+	for (let d = 0; d <= 3 && id < 0; d++) for (let dj = -d; dj <= d && id < 0; dj++) for (let di = -d; di <= d; di++) {
+		const i = i0 + di, j = j0 + dj;
+		if (i < 0 || j < 0 || i >= W.N || j >= W.N) continue;
+		const v = n.lab[j * W.N + i];
+		if (v >= 0) { id = v; break; }
+	}
+	const cell = id >= 0 ? n.cells.find((c) => c.id === id) || null : null;
+	return { km: r.hit.km, dbz: r.hit.dbz, az: W.bearing(r.hit.east, r.hit.north), cell, alpha: r.alpha };
+}
+function wxCard(h) {
+	const c = h.cell, live = WX.t === null;
+	const when = live ? radarWhen() : `${WX.now.kind === 'forecast' ? 'Forecast for' : 'Radar at'} ${timeWord(WX.now.t)}`;
+	if (c) {
+		$('cKicker').textContent = `${c.name} · ${nf(c.km)} km ${W.pointWord(c.az)}`;
+		$('cName').textContent = live ? trackTitle(c) : c.name;
+		const rate = W.rainRate(c.maxDbz), parts = [];
+		if (live) parts.push(trackLong(c));
+		if (c.kmh >= 2) parts.push(`Moving ${W.pointWord(c.heading)} at about ${nf(c.kmh)} km/h.`);
+		parts.push(`Heaviest rain about ${rate >= 20 ? nf(Math.round(rate / 5) * 5) : Math.round(rate)} mm an hour${c.hail ? '; lightning likely, and hail possible' : c.storm ? '; lightning likely' : ''}.`);
+		parts.push(`Top perhaps ${Math.round(c.top)} km up (guessed from its strength). ${when}.`);
+		$('cDetail').textContent = parts.join(' ');
+	} else {
+		$('cKicker').textContent = `${cap(W.rainWord(h.dbz))} · ${nf(h.km)} km ${W.pointWord(h.az)}`;
+		$('cName').textContent = h.km < 3 ? 'Rain over you' : cap(W.rainWord(h.dbz));
+		const v = WX.mo ? W.velocityAt(WX.mo, 0, 0) : null, kmh = v ? Math.hypot(v.vx, v.vy) * 60 : 0;
+		$('cDetail').textContent = `${kmh >= 2 ? `Rain round here is moving ${W.pointWord(W.bearing(v.vx, v.vy))} at about ${nf(kmh)} km/h. ` : ''}${when}.`;
+	}
+}
+
+// ---- Names in the sky -------------------------------------------------------------------------------------------
+function placeWxLabels() {
+	if (!S.wx || !WX.now) { WXV.hideLabels(); return; }
+	const items = [], live = WX.t === null;
+	for (const c of WX.now.cells.slice(0, 10)) {
+		if (c.km < 4) continue; // overhead: the card says so
+		const el = WXV.elevationOf(c.km, c.top * 0.8) + 0.8; // (it fades towards its top)
+		items.push({ az: c.az, el, text: `${c.storm ? '⚡ ' : ''}${c.name} · ${nf(c.km)} km`, sub: live ? trackShort(c) : '', cls: c.storm ? 'storm' : '' });
+	}
+	WXV.placeLabels(items);
+}
+// The dock (the radar circle and ▶) sits above the card, on the left.
+function dockUi() {
+	const on = S.wx && S.started;
+	$('wxDock').hidden = !on;
+	if (!on) $('wxCaption').hidden = true;
+}
+let dockBottom = -1;
+function placeDock() {
+	const d = $('wxDock');
+	if (d.hidden) return;
+	const card = $('card').getBoundingClientRect(), b = Math.round(innerHeight - card.top + 10);
+	if (b !== dockBottom) { dockBottom = b; d.style.bottom = `${b}px`; }
+	SKY.claimRect(d.getBoundingClientRect());
+}
+
+// ---- Find ----------------------------------------------------------------------------------------------------------
+function wxFindItems() {
+	if (!S.wx) return [{ kind: 'wxon', key: 'wxon', name: 'Rain and storms nearby', sub: 'turns the rain radar on', place: 'storm rain radar weather thunderstorm lightning', rank: 3 }];
+	if (!WX.now || WX.t !== null) return [];
+	return WX.now.cells.slice(0, 12).map((c) => ({ kind: 'wx', key: `wx:${c.id}`, name: `${c.name}, ${nf(c.km)} km ${point(c.az)}`, sub: trackShort(c) || 'on the radar now', place: 'storm rain radar weather thunderstorm shower', rank: 1, cell: c }));
+}
+function pickWx(it) {
+	if (it.kind === 'wxon') { setWx(true); toast('Rain and storms are on: the radar is on its way', 4000); return; }
+	const c = it.cell, d = WXV.dirOf(c.az, Math.max(1, WXV.elevationOf(c.km, c.top) * 0.6));
+	setTarget({ kind: 'dir', key: it.key, name: it.name, d });
+	if (S.aimMode === 'drag') aimTowards(d);
+}
+
+$('wxPlayBtn').addEventListener('click', () => wxPlay(!WX.play));
+
+// ---- The radar sheet -----------------------------------------------------------------------------------------------
+function wxSheetText() {
+	if (!$('wxSheet').open) return;
+	const n = WX.now, sl = $('wxSlider'), v = +sl.value;
+	$('wxSliderTime').textContent = WX.t === null ? 'Now' : `${timeWord(n ? n.t : Date.now() / 1000)} · ${v > 0 ? 'forecast' : v < 0 ? 'radar' : 'now'}`;
+	$('wxHere').textContent = !WX.frames.length ? (WX.busy ? 'Getting the radar…' : 'No radar yet.') : hereLine(true);
+	const box = $('wxList');
+	const list = n && WX.t === null ? n.cells.filter((c) => c.km <= 200).slice(0, 8) : [];
+	box.replaceChildren(...list.map((c) => {
+		const li = document.createElement('li'), b = document.createElement('button'), a = document.createElement('span'), w = document.createElement('span');
+		b.type = 'button'; b.className = 'res';
+		a.className = 'rn'; a.textContent = `${c.storm ? '⚡ ' : ''}${c.name}, ${nf(c.km)} km ${W.pointWord(c.az)}`;
+		w.className = 'rw'; w.textContent = `${cap(trackShort(c) || 'on the radar')}${c.kmh >= 2 ? ` · moving ${W.pointWord(c.heading)} at ${nf(c.kmh)} km/h` : ''}`;
+		b.append(a, w);
+		b.addEventListener('click', () => { closeSheet($('wxSheet')); pickWx({ kind: 'wx', key: `wx:${c.id}`, name: `${c.name}, ${nf(c.km)} km ${point(c.az)}`, cell: c }); });
+		li.append(b);
+		return li;
+	}));
+	$('wxListHead').hidden = !list.length;
+}
+$('wxScopeBtn').addEventListener('click', () => {
+	openSheet($('wxSheet'));
+	requestAnimationFrame(() => { WXV.drawLegend($('wxLegend')); drawScope($('wxBig'), 0, true); });
+	wxSheetText();
+});
+$('wxSheet').addEventListener('close', () => { if (!WX.play) setWxTime(null); });
+$('wxSlider').addEventListener('input', (e) => { if (WX.play) { WX.play = null; for (const b of [$('wxPlayBtn'), $('wxBigPlay')]) { b.setAttribute('aria-pressed', 'false'); b.textContent = '▶'; } } setWxTime(+e.target.value === 0 ? null : +e.target.value, true); });
+$('wxBigPlay').addEventListener('click', () => wxPlay(!WX.play));
+$('wxSheetNow').addEventListener('click', () => { wxPlay(false); setWxTime(null); });
+for (const r of document.querySelectorAll('input[name="wxRange"]')) r.checked = +r.value === S.wxRange;
+setWxRange(prefs.wxRange || 100);
+setWx(prefs.wx === true);
+
 // Names. All of them share one declutter (skyview.js's claim grid): the top bar and the card are
 // taken first, then the sky's bodies and compass points, then the globe's names (the
 // opposite-side marker, which may sit on the reticle, then the strongest earthquakes in view, then
@@ -1388,8 +1802,9 @@ function placeLabels() {
 	SKY.resetOcc();
 	SKY.claimRect($('hudTop').getBoundingClientRect());
 	SKY.claimRect($('card').getBoundingClientRect());
+	placeDock();
 	placeTarget();
-	SKY.placeLabels(() => { placeEarthLabels(); SATV.placeLabels(SKY.camera); });
+	SKY.placeLabels(() => { placeWxLabels(); placeEarthLabels(); SATV.placeLabels(SKY.camera); });
 }
 
 // ---- Readouts ---------------------------------------------------------------------------------------------
@@ -1406,11 +1821,13 @@ function readouts() {
 	const showCal = src.calibrating || (src.accuracy !== null && src.accuracy > 25 && src.status === 'ok');
 	cal.hidden = !showCal;
 	if (showCal) cal.textContent = src.calibrating ? 'Settling the compass: hold the phone flat over the floor for a moment.' : 'The compass is unsure here: move the phone in a figure of eight, away from metal.';
-	const card = $('card'), st = satAt(), earth = !st && S.globe && !!L.hit && L.dep >= EARTH_FROM, qk = st ? null : quakeAt();
+	const card = $('card'), st = satAt(), wh = st ? null : wxAt(), earth = !st && !wh && S.globe && !!L.hit && L.dep >= EARTH_FROM, qk = st || wh ? null : quakeAt();
 	card.classList.toggle('quake', !!qk);
-	card.classList.toggle('sky', !earth && !qk);
-	$('retryBtn').hidden = !(earth && S.worldError && !S.ready) || !!qk || !!st;
+	card.classList.toggle('wx', !!wh);
+	card.classList.toggle('sky', !earth && !qk && !wh);
+	$('retryBtn').hidden = !(earth && S.worldError && !S.ready) || !!qk || !!st || !!wh;
 	if (st) { satCard(st); return; }
+	if (wh) { $('cName').style.color = ''; wxCard(wh); return; }
 	if (qk) { $('cName').style.color = ''; quakeCard(qk); return; }
 	if (!earth) {
 		const d = SKY.describe(L.fwd);
@@ -1465,6 +1882,7 @@ function frame(now) {
 	if (aimAnim) aimAnim(now);
 	updateCamera();
 	SATV.update(now, new Date(), satObserver(), { shown: S.sats, which: S.satWhich, fullSky: !S.globe });
+	wxTick(now);
 	if (now - lastPassAlert > 5000) { lastPassAlert = now; passAlert(); }
 	S.fade += (1 - S.fade) * Math.min(1, dt * 4);
 	if (renderer) {
@@ -1473,6 +1891,7 @@ function frame(now) {
 		uniforms.opacity.value = S.stream ? 0.8 : 0.95;
 		renderer.clear();
 		renderer.render(SKY.scene, SKY.camera);
+		WXV.render(SKY.camera, S.stream ? 0.8 : 0.92);
 		if (S.globe) {
 			renderer.clearDepth();
 			renderer.render(scene, camera);
@@ -1528,4 +1947,8 @@ window.__TTE = {
 	get passes() { return passes.map((p) => ({ ...p, text: passText(p) })); },
 	satAt: () => { const s = satAt(); return s ? s.id : null; },
 	passAlert,
+	W, WXV, WX, setWx, loadRadar, wxCompute, setWxTime,
+	wxAt: () => { const h = wxAt(); return h ? { km: h.km, dbz: h.dbz, cell: h.cell ? { name: h.cell.name, km: h.cell.km, az: h.cell.az, track: h.cell.track } : null } : null; },
+	wxLabels() { return [...labelBox.querySelectorAll('.wx-label')].filter((el) => !el.hidden).map((el) => el.textContent); },
+	get wxDrawing() { return WXV.drawing(); },
 };
