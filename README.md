@@ -27,6 +27,7 @@ Static files, no build step, no backend:
 - `index.html`, `tte.css`, `tte.js`: the page, the glass Earth (drawn from the inside) and the controls.
 - `skyview.js`: the sky, drawn first, from a camera with the same attitude.
 - `places.js`: the "looking from" place search (Photon, then Open-Meteo's place finder), as on [weathermodels.app](https://weathermodels.app/).
+- `cities.js`: the city it starts from when there is no location, guessed from the browser's time zone. `units.js`: kilometres and metres, or miles and feet (the same file as [scanthehorizon.app](https://scanthehorizon.app/)'s).
 - `quakes.js`: the earthquakes setting's list (the USGS feed, checked and trimmed) and wording. `quake-times.js`: how long the waves take, by distance and depth (generated from the ak135 model; do not edit by hand).
 - `sats.js`: the satellites setting's sums (where each satellite is, whether sunlight is on it, the visible passes). `satview.js`: their dots and names. The orbits are `/live/satellites.json`, a copy of CelesTrak's that an AWS Lambda refreshes every two hours; it is not in this repo (`live/` is ignored), and the Lambda's code is kept outside it.
 - `wx.js`: the rain and storms setting's sums, with no DOM, so they run under Node (decoding RainViewer's radar pictures, the grid round the place, the motion, the storm cells, the forecast here). `wxview.js`: the rain drawn in the sky, the storms' names and the radar circle. The radar is fetched only while the setting is on, and the service worker never caches it.

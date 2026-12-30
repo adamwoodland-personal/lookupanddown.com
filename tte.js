@@ -32,6 +32,8 @@ import * as W from './wx.js';
 import * as WXV from './wxview.js';
 import { dateToDays } from './guide-orbits.js';
 import { geocode } from './places.js';
+import { cityFor } from './cities.js';
+import { dist, speed, inMiles, setUnits, regionUnits, UNITS } from './units.js';
 import { paintGlobe, paintOverlay, labelPoints, OCEANS } from './texture.js';
 import { OrientationSource, declination, decimalYear } from './orientation.js';
 
@@ -44,34 +46,11 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const EARTH_FROM = 2; // degrees below the horizon where the card turns from the sky to the Earth
 
 // ---- Places: GPS, a #at= link, a searched place, or a guess from the time zone -------------------
-// This short list only serves the guess: the place sheet searches any place online (places.js).
-const CITIES = [
-	['Brisbane', -27.47, 153.03, 'Australia/Brisbane'], ['Sydney', -33.87, 151.21, 'Australia/Sydney'],
-	['Melbourne', -37.81, 144.96, 'Australia/Melbourne'], ['Perth', -31.95, 115.86, 'Australia/Perth'],
-	['Adelaide', -34.93, 138.6, 'Australia/Adelaide'], ['Darwin', -12.46, 130.84, 'Australia/Darwin'],
-	['Hobart', -42.88, 147.33, 'Australia/Hobart'], ['Auckland', -36.85, 174.76, 'Pacific/Auckland'],
-	['Tokyo', 35.68, 139.69, 'Asia/Tokyo'], ['Shanghai', 31.23, 121.47, 'Asia/Shanghai'],
-	['Hong Kong', 22.32, 114.17, 'Asia/Hong_Kong'], ['Singapore', 1.35, 103.82, 'Asia/Singapore'],
-	['Mumbai', 19.08, 72.88, 'Asia/Kolkata'], ['Dubai', 25.2, 55.27, 'Asia/Dubai'],
-	['Moscow', 55.76, 37.62, 'Europe/Moscow'], ['Cairo', 30.04, 31.24, 'Africa/Cairo'],
-	['Nairobi', -1.29, 36.82, 'Africa/Nairobi'], ['Johannesburg', -26.2, 28.05, 'Africa/Johannesburg'],
-	['Lagos', 6.52, 3.38, 'Africa/Lagos'], ['London', 51.51, -0.13, 'Europe/London'],
-	['Paris', 48.86, 2.35, 'Europe/Paris'], ['Berlin', 52.52, 13.41, 'Europe/Berlin'],
-	['Madrid', 40.42, -3.7, 'Europe/Madrid'], ['Rome', 41.9, 12.5, 'Europe/Rome'],
-	['Stockholm', 59.33, 18.07, 'Europe/Stockholm'], ['Reykjavík', 64.15, -21.94, 'Atlantic/Reykjavik'],
-	['New York', 40.71, -74.01, 'America/New_York'], ['Toronto', 43.65, -79.38, 'America/Toronto'],
-	['Chicago', 41.88, -87.63, 'America/Chicago'], ['Denver', 39.74, -104.99, 'America/Denver'],
-	['Los Angeles', 34.05, -118.24, 'America/Los_Angeles'], ['Vancouver', 49.28, -123.12, 'America/Vancouver'],
-	['Honolulu', 21.31, -157.86, 'Pacific/Honolulu'], ['Mexico City', 19.43, -99.13, 'America/Mexico_City'],
-	['Bogotá', 4.71, -74.07, 'America/Bogota'], ['Lima', -12.05, -77.04, 'America/Lima'],
-	['Santiago', -33.45, -70.67, 'America/Santiago'], ['Buenos Aires', -34.6, -58.38, 'America/Argentina/Buenos_Aires'],
-	['São Paulo', -23.55, -46.63, 'America/Sao_Paulo'],
-];
 function guessPlace() {
 	let tz = '';
 	try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { /* none */ }
-	const hit = CITIES.find((c) => c[3] === tz) || CITIES.find((c) => c[3].split('/')[0] === tz.split('/')[0]) || CITIES[0];
-	return { name: hit[0], lat: hit[1], lon: hit[2], source: 'tz' };
+	const c = cityFor(tz);
+	return { name: c[0], lat: c[1], lon: c[2], source: 'tz' };
 }
 // A link can carry a place in its fragment, #at=lat,lon&name=…, which browsers never send to the
 // server (a ?at= query would be, so it isn't read). Both numbers must be present and well formed:
@@ -536,9 +515,9 @@ $('placeForm').addEventListener('submit', async (e) => {
 
 // The globe on or off (off shows the full sky: below the horizon the dark sky beyond the far side
 // of the Earth, with its stars and names), Night mode, and the settings: rain and storms (with the
-// radar circle's range), earthquakes and satellites. Remembered in this browser only.
+// radar circle's range), earthquakes and satellites, and the units. Remembered in this browser only.
 const PREFS = 'lud-prefs-v1';
-// Each field is kept only if it is a boolean (satWhich: one of its two words); anything else stored
+// Each field is kept only if it is a boolean (satWhich and units: one of their two words); anything else stored
 // under the key (true, 1, "text", [], a field of the wrong type) is ignored.
 let prefs = {};
 try {
@@ -551,9 +530,27 @@ try {
 		if (raw.satWhich === 'all' || raw.satWhich === 'famous') prefs.satWhich = raw.satWhich;
 		if (typeof raw.wx === 'boolean') prefs.wx = raw.wx;
 		if ([50, 100, 200].includes(raw.wxRange)) prefs.wxRange = raw.wxRange;
+		if (UNITS.includes(raw.units)) prefs.units = raw.units;
 	}
 } catch (e) { prefs = {}; }
 function savePrefs() { try { localStorage.setItem(PREFS, JSON.stringify(prefs)); } catch (e) { /* private mode: not kept */ } }
+// The units (units.js): the browser's region's, until they are chosen in the settings. The card and the
+// names in the sky are written afresh all the time; what isn't is written again here.
+setUnits(prefs.units || regionUnits());
+function chooseUnits(u) {
+	if (!UNITS.includes(u)) return;
+	prefs.units = u;
+	savePrefs();
+	setUnits(u);
+	unitsUi();
+	quakeStatus(); wxStatus();
+	WX.scopeKey = '';
+	findIndex = null;
+	if (S.target && S.target.cell) { S.target.name = wxName(S.target.cell); $('targetName').textContent = S.target.name; }
+}
+function unitsUi() { for (const r of document.querySelectorAll('input[name="units"]')) r.checked = r.value === (inMiles() ? 'mi' : 'km'); }
+for (const r of document.querySelectorAll('input[name="units"]')) r.addEventListener('change', () => { if (r.checked) chooseUnits(r.value); });
+unitsUi();
 function setGlobe(on) {
 	S.globe = !!on;
 	SKY.setFullSky(!S.globe);
@@ -600,7 +597,7 @@ function buildFindIndex() {
 	}
 	// With the earthquakes setting on: each one, strongest first, found by "earthquake" or its place.
 	const now = Date.now();
-	for (const q of quakes) items.push({ kind: 'earth', key: 'quake:' + q.id, name: quakeName(q), sub: `${cap(q.place)} · ${Q.ago(now - q.time)}`, v: q.v, rank: 3 + (10 - q.mag) / 10, place: q.place });
+	for (const q of quakes) items.push({ kind: 'earth', key: 'quake:' + q.id, name: quakeName(q), sub: `${cap(quakePlace(q))} · ${Q.ago(now - q.time)}`, v: q.v, rank: 3 + (10 - q.mag) / 10, place: q.place });
 	items.push(...satFindItems());
 	items.push(...wxFindItems());
 	for (const it of items) { it.f = fold(it.name); it.fa = it.also ? fold(it.also) : ''; it.fp = it.place ? fold(it.place) : ''; }
@@ -682,7 +679,7 @@ function aimTowards(d) {
 // sheet where there is one, else the link is copied.
 function viewSubject() {
 	const L = S.look;
-	if (S.target) return { name: S.target.name, earth: S.target.kind === 'earth', d: targetDir() };
+	if (S.target) return { name: S.target.cell ? `${S.target.cell.name}, ${nf(S.target.cell.km)} km ${point(S.target.cell.az)}` : S.target.name, earth: S.target.kind === 'earth', d: targetDir() };
 	if (!L) return { name: '', earth: false, d: null };
 	const qk = quakeAt();
 	if (qk) return { name: quakeName(qk), earth: true, d: null };
@@ -928,6 +925,8 @@ $('retryBtn').addEventListener('click', () => { if (!S.ready) { loadWorld(); rea
 const QUAKE_EVERY = 5 * 60000;
 let quakes = [], quakesAt = 0, quakeError = false, quakeBusy = false, quakeSeq = 0, quakeTimer = 0, quakeHint = false;
 const quakeName = (q) => `Earthquake M ${q.mag.toFixed(1)}`;
+// The USGS writes most places as "216 km SE of Lorengau, Papua New Guinea": in miles, that distance too.
+const quakePlace = (q) => q.place.replace(/^(\d+) km (?=[NSEW]{1,3} of )/, (m, d) => (inMiles() ? `${dist(+d)} ` : m));
 // Only the last 7 days (see above): drops the older ones, and with them anything that points at one
 // (Find's list, a marked target). True when any went.
 function pruneQuakes(now = Date.now()) {
@@ -1017,7 +1016,7 @@ function quakeStatus() {
 		return;
 	}
 	const top = quakes[0];
-	el.textContent = `${quakes.length} earthquakes in the last 7 days. The strongest: magnitude ${top.mag.toFixed(1)}, ${top.place}, ${Q.ago(now - top.time)}. ${updated}`;
+	el.textContent = `${quakes.length} earthquakes in the last 7 days. The strongest: magnitude ${top.mag.toFixed(1)}, ${quakePlace(top)}, ${Q.ago(now - top.time)}. ${updated}`;
 }
 $('quakeOpt').addEventListener('change', (e) => { quakeHint = e.target.checked; setQuakes(e.target.checked, true); });
 // The setting is turned on inside the settings sheet, which covers the view: the hint waits for it to close.
@@ -1049,7 +1048,7 @@ function quakeCard(q) {
 	const now = Date.now(), who = whoHere();
 	$('cKicker').textContent = `Earthquake · ${Q.ago(now - q.time)}`;
 	$('cName').textContent = `Magnitude ${q.mag.toFixed(1)}`;
-	$('cDetail').textContent = `${cap(q.place)}, ${q.depth < 1 ? 'at the surface' : `${nf(q.depth)} km deep`}, ${nf(q.km)} km from ${who} in a straight line. ${Q.waves(q.t, (now - q.time) / 1000, who)}`.trim();
+	$('cDetail').textContent = `${cap(quakePlace(q))}, ${q.depth < 1 ? 'at the surface' : `${dist(q.depth)} deep`}, ${dist(q.km)} from ${who} in a straight line. ${Q.waves(q.t, (now - q.time) / 1000, who)}`.trim();
 }
 setQuakes(prefs.quakes === true, false);
 
@@ -1297,7 +1296,7 @@ function satCard(s) {
 	$('cKicker').textContent = s.famous ? s.full : s.what + (s.year ? ` · launched ${s.year}` : '');
 	$('cName').textContent = s.name;
 	$('cName').style.color = '#ffe7b8';
-	const hk = `${nf(s.hKm)} km up, ${nf(s.km)} km away`;
+	const hk = `${dist(s.hKm)} up, ${dist(s.km)} away`;
 	let d;
 	if (s.el <= 0) {
 		const over = S.ready ? ` · over ${G.whereIs(s.lat, s.lon).name}` : '';
@@ -1505,7 +1504,7 @@ function wxTick(now) {
 	else if (WX.t === null && WX.frames.length && now - WX.lastCompute > WX_NOW_EVERY) wxCompute();
 	if (!$('wxDock').hidden && now - WX.lastScope > 40) {
 		WX.lastScope = now;
-		const L = S.look, az = L ? L.az : 0, key = `${Math.round(az * 2)}|${S.wxRange}|${WX.now ? WX.now.t : 0}|${Math.round(camera.fov)}|${S.ready ? 1 : 0}`;
+		const L = S.look, az = L ? L.az : 0, key = `${Math.round(az * 2)}|${scopeKm()}|${WX.now ? WX.now.t : 0}|${Math.round(camera.fov)}|${S.ready ? 1 : 0}`;
 		if (key !== WX.scopeKey) { WX.scopeKey = key; drawScope($('wxScope'), az, false); }
 		wxCaption();
 	}
@@ -1513,28 +1512,38 @@ function wxTick(now) {
 }
 // The horizontal field of view, degrees.
 const hfov = () => 2 * Math.atan(Math.tan(camera.fov * DEG / 2) * camera.aspect) / DEG;
+// The radar circle's range, km. The setting is kept as 50, 100 or 200 (km); with miles those are 30, 60 and
+// 120 miles, so the rings are round numbers too.
+const scopeKm = () => (inMiles() ? { 50: 30, 100: 60, 200: 120 }[S.wxRange] * 1.609344 : S.wxRange);
 function drawScope(cv, up, big) {
 	const L = S.look, cov = WX.cov;
 	if (S.ready && WX.landFor !== S.place) { WX.landFor = S.place; WXV.setScopeLand(S.place.lat, S.place.lon, G.ringsNear(S.place.lat, S.place.lon, 320)); }
 	WXV.drawScope(cv, {
-		up: big ? 0 : (L ? L.az : 0), view: L ? { az: L.az, fov: hfov() } : null, rangeKm: S.wxRange, big,
+		up: big ? 0 : (L ? L.az : 0), view: L ? { az: L.az, fov: hfov() } : null, rangeKm: scopeKm(), big,
 		cells: WX.now ? WX.now.cells : [],
 		dark: !!cov && !cov.here && cov.frac < 0.05, darkText: 'No radar here',
 	});
 }
 
 // ---- The words -------------------------------------------------------------------------------------------------
+// How far the radar is read round the place (200 km), in words.
+const radarReach = () => (inMiles() ? '125 miles' : '200 km');
+// Rain by the hour, from mm. Britain drives in miles and measures rain in mm, so with miles it is both.
+function rainRate(mm) {
+	const r = mm >= 20 ? Math.round(mm / 5) * 5 : Math.round(mm), t = `${nf(r)} mm`, inches = r / 25.4;
+	return inMiles() ? `${t} (${inches < 0.1 ? 'under 0.1' : inches.toFixed(1)} in)` : t;
+}
 function trackShort(c) {
 	const t = c.track;
 	return t.kind === 'here' ? 'over you now' : t.kind === 'coming' ? `heading your way · ~${round5(t.min)} min`
-		: t.kind === 'passing' ? `passing ${t.km < 12 ? 'close by' : `${nf(t.km)} km ${point(t.sideAz)}`}` : t.kind === 'away' ? 'moving away'
+		: t.kind === 'passing' ? `passing ${t.km < 12 ? 'close by' : `${dist(t.km)} ${point(t.sideAz)}`}` : t.kind === 'away' ? 'moving away'
 		: t.kind === 'still' ? 'hardly moving' : '';
 }
 function trackLong(c) {
 	const t = c.track;
 	return t.kind === 'here' ? 'It is over you now.'
 		: t.kind === 'coming' ? `Heading your way: it could reach you in about ${round5(t.min)} minutes, if it keeps going as it is.`
-		: t.kind === 'passing' ? `It should pass about ${nf(t.km)} km to the ${t.side} of you in about ${round5(t.min)} minutes.`
+		: t.kind === 'passing' ? `It should pass about ${dist(t.km)} to the ${t.side} of you in about ${round5(t.min)} minutes.`
 		: t.kind === 'away' ? 'It is moving away from you.'
 		: t.kind === 'still' ? 'It is hardly moving.'
 		: 'It is too far off to say whether it will reach you.';
@@ -1567,9 +1576,9 @@ function hereLine(long) {
 		return `${cap(what)} could reach you in about ${round5(h.arrive)} minutes${h.peak >= W.STORM_DBZ ? ', with lightning likely' : ''}, if it keeps moving as it is. Storms change fast, so treat it as a rough guide.`;
 	}
 	const nr = n.nearest;
-	if (!nr) return long ? 'No rain within 200 km.' : 'No rain within 200 km';
-	if (!long) return `Dry for the next hour · rain ${nf(nr.km)} km ${point(nr.az)}`;
-	return `No rain on its way here in the next hour and a half. The nearest rain is ${nf(nr.km)} km to the ${W.pointWord(nr.az)}.`;
+	if (!nr) return `No rain within ${radarReach()}${long ? '.' : ''}`;
+	if (!long) return `Dry for the next hour · rain ${dist(nr.km)} ${point(nr.az)}`;
+	return `No rain on its way here in the next hour and a half. The nearest rain is ${dist(nr.km)} to the ${W.pointWord(nr.az)}.`;
 }
 function wxCaption() {
 	const el = $('wxCaption');
@@ -1589,8 +1598,8 @@ function wxStatus() {
 		return;
 	}
 	const n = WX.now, mo = WX.mo, cov = WX.cov, storms = n ? n.cells.filter((c) => c.storm).length : 0, showers = n ? n.cells.length - storms : 0;
-	const drift = mo && mo.global.n ? ` Rain is moving ${W.pointWord(W.bearing(mo.global.vx, mo.global.vy))} at about ${nf(Math.hypot(mo.global.vx, mo.global.vy) * 60)} km/h.` : '';
-	const count = !n ? '' : !n.has ? ' No rain within 200 km.' : ` Within 200 km: ${storms ? `${storms} thunderstorm${storms === 1 ? '' : 's'}` : 'no thunderstorms'}${showers ? `, ${showers} heavier shower${showers === 1 ? '' : 's'}` : ''}.`;
+	const drift = mo && mo.global.n ? ` Rain is moving ${W.pointWord(W.bearing(mo.global.vx, mo.global.vy))} at about ${speed(Math.hypot(mo.global.vx, mo.global.vy) * 60)}.` : '';
+	const count = !n ? '' : !n.has ? ` No rain within ${radarReach()}.` : ` Within ${radarReach()}: ${storms ? `${storms} thunderstorm${storms === 1 ? '' : 's'}` : 'no thunderstorms'}${showers ? `, ${showers} heavier shower${showers === 1 ? '' : 's'}` : ''}.`;
 	const c = cov ? (cov.here ? (cov.frac < 0.98 ? ` Radar reaches ${Math.round(cov.frac * 100)}% of that area.` : '') : ' No weather radar reaches this place.') : '';
 	el.textContent = `${radarWhen()}.${count}${drift}${c}${WX.error ? ' (The latest update didn’t arrive: it will be tried again.)' : ''}`;
 }
@@ -1624,19 +1633,19 @@ function wxCard(h) {
 	const c = h.cell, live = WX.t === null;
 	const when = live ? radarWhen() : `${WX.now.kind === 'forecast' ? 'Forecast for' : 'Radar at'} ${timeWord(WX.now.t)}`;
 	if (c) {
-		$('cKicker').textContent = `${c.name} · ${nf(c.km)} km ${W.pointWord(c.az)}`;
+		$('cKicker').textContent = `${c.name} · ${dist(c.km)} ${W.pointWord(c.az)}`;
 		$('cName').textContent = live ? trackTitle(c) : c.name;
 		const rate = W.rainRate(c.maxDbz), parts = [];
 		if (live) parts.push(trackLong(c));
-		if (c.kmh >= 2) parts.push(`Moving ${W.pointWord(c.heading)} at about ${nf(c.kmh)} km/h.`);
-		parts.push(`Heaviest rain about ${rate >= 20 ? nf(Math.round(rate / 5) * 5) : Math.round(rate)} mm an hour${c.hail ? '; lightning likely, and hail possible' : c.storm ? '; lightning likely' : ''}.`);
-		parts.push(`Top perhaps ${Math.round(c.top)} km up (guessed from its strength). ${when}.`);
+		if (c.kmh >= 2) parts.push(`Moving ${W.pointWord(c.heading)} at about ${speed(c.kmh)}.`);
+		parts.push(`Heaviest rain about ${rainRate(rate)} an hour${c.hail ? '; lightning likely, and hail possible' : c.storm ? '; lightning likely' : ''}.`);
+		parts.push(`Top perhaps ${dist(c.top)} up (guessed from its strength). ${when}.`);
 		$('cDetail').textContent = parts.join(' ');
 	} else {
-		$('cKicker').textContent = `${cap(W.rainWord(h.dbz))} · ${nf(h.km)} km ${W.pointWord(h.az)}`;
+		$('cKicker').textContent = `${cap(W.rainWord(h.dbz))} · ${dist(h.km)} ${W.pointWord(h.az)}`;
 		$('cName').textContent = h.km < 3 ? 'Rain over you' : cap(W.rainWord(h.dbz));
 		const v = WX.mo ? W.velocityAt(WX.mo, 0, 0) : null, kmh = v ? Math.hypot(v.vx, v.vy) * 60 : 0;
-		$('cDetail').textContent = `${kmh >= 2 ? `Rain round here is moving ${W.pointWord(W.bearing(v.vx, v.vy))} at about ${nf(kmh)} km/h. ` : ''}${when}.`;
+		$('cDetail').textContent = `${kmh >= 2 ? `Rain round here is moving ${W.pointWord(W.bearing(v.vx, v.vy))} at about ${speed(kmh)}. ` : ''}${when}.`;
 	}
 }
 
@@ -1647,7 +1656,7 @@ function placeWxLabels() {
 	for (const c of WX.now.cells.slice(0, 10)) {
 		if (c.km < 4) continue; // overhead: the card says so
 		const el = WXV.elevationOf(c.km, c.top * 0.8) + 0.8; // (it fades towards its top)
-		items.push({ az: c.az, el, text: `${c.storm ? '⚡ ' : ''}${c.name} · ${nf(c.km)} km`, sub: live ? trackShort(c) : '', cls: c.storm ? 'storm' : '' });
+		items.push({ az: c.az, el, text: `${c.storm ? '⚡ ' : ''}${c.name} · ${dist(c.km, { short: true })}`, sub: live ? trackShort(c) : '', cls: c.storm ? 'storm' : '' });
 	}
 	WXV.placeLabels(items);
 }
@@ -1667,15 +1676,17 @@ function placeDock() {
 }
 
 // ---- Find ----------------------------------------------------------------------------------------------------------
+// A storm's name in Find and on the chip; a link to it gives its distance in km whatever the units (viewSubject).
+const wxName = (c) => `${c.name}, ${dist(c.km)} ${point(c.az)}`;
 function wxFindItems() {
 	if (!S.wx) return [{ kind: 'wxon', key: 'wxon', name: 'Rain and storms nearby', sub: 'turns the rain radar on', place: 'storm rain radar weather thunderstorm lightning', rank: 3 }];
 	if (!WX.now || WX.t !== null) return [];
-	return WX.now.cells.slice(0, 12).map((c) => ({ kind: 'wx', key: `wx:${c.id}`, name: `${c.name}, ${nf(c.km)} km ${point(c.az)}`, sub: trackShort(c) || 'on the radar now', place: 'storm rain radar weather thunderstorm shower', rank: 1, cell: c }));
+	return WX.now.cells.slice(0, 12).map((c) => ({ kind: 'wx', key: `wx:${c.id}`, name: wxName(c), sub: trackShort(c) || 'on the radar now', place: 'storm rain radar weather thunderstorm shower', rank: 1, cell: c }));
 }
 function pickWx(it) {
 	if (it.kind === 'wxon') { setWx(true); toast('Rain and storms are on: the radar is on its way', 4000); return; }
 	const c = it.cell, d = WXV.dirOf(c.az, Math.max(1, WXV.elevationOf(c.km, c.top) * 0.6));
-	setTarget({ kind: 'dir', key: it.key, name: it.name, d });
+	setTarget({ kind: 'dir', key: it.key, name: it.name, d, cell: c });
 	if (S.aimMode === 'drag') aimTowards(d);
 }
 
@@ -1692,10 +1703,10 @@ function wxSheetText() {
 	box.replaceChildren(...list.map((c) => {
 		const li = document.createElement('li'), b = document.createElement('button'), a = document.createElement('span'), w = document.createElement('span');
 		b.type = 'button'; b.className = 'res';
-		a.className = 'rn'; a.textContent = `${c.storm ? '⚡ ' : ''}${c.name}, ${nf(c.km)} km ${W.pointWord(c.az)}`;
-		w.className = 'rw'; w.textContent = `${cap(trackShort(c) || 'on the radar')}${c.kmh >= 2 ? ` · moving ${W.pointWord(c.heading)} at ${nf(c.kmh)} km/h` : ''}`;
+		a.className = 'rn'; a.textContent = `${c.storm ? '⚡ ' : ''}${c.name}, ${dist(c.km)} ${W.pointWord(c.az)}`;
+		w.className = 'rw'; w.textContent = `${cap(trackShort(c) || 'on the radar')}${c.kmh >= 2 ? ` · moving ${W.pointWord(c.heading)} at ${speed(c.kmh)}` : ''}`;
 		b.append(a, w);
-		b.addEventListener('click', () => { closeSheet($('wxSheet')); pickWx({ kind: 'wx', key: `wx:${c.id}`, name: `${c.name}, ${nf(c.km)} km ${point(c.az)}`, cell: c }); });
+		b.addEventListener('click', () => { closeSheet($('wxSheet')); pickWx({ kind: 'wx', key: `wx:${c.id}`, name: wxName(c), cell: c }); });
 		li.append(b);
 		return li;
 	}));
@@ -1856,7 +1867,7 @@ function readouts() {
 	}
 	$('cKicker').textContent = (L.dep > 88 ? 'Straight down, the other side of the world' : 'Straight through the Earth') + (beyond ? ` · ${beyond} beyond` : '');
 	$('cName').textContent = cap(where.name);
-	$('cDetail').textContent = `${nf(L.hit.km)} km away in a straight line, ${through} (${nf(L.hit.arcKm)} km round the surface)`;
+	$('cDetail').textContent = `${dist(L.hit.km)} away in a straight line, ${through} (${dist(L.hit.arcKm)} round the surface)`;
 }
 
 // ---- The frame loop -----------------------------------------------------------------------------------------
@@ -1937,6 +1948,8 @@ window.__TTE = {
 	viewLink, viewFromLink,
 	get linkView() { return linkView; },
 	setQuakes: (on) => setQuakes(on, true),
+	setUnits: chooseUnits,
+	get units() { return inMiles() ? 'mi' : 'km'; },
 	loadQuakes,
 	get quakes() { return quakes.map((q) => ({ id: q.id, mag: q.mag, lat: q.lat, lon: q.lon, depth: q.depth, time: q.time, place: q.place, km: q.km, arc: q.arc, t: q.t, dir: q.dir && q.dir.toArray(), r: q.v.length() })); },
 	get quakeState() { return { on: S.quakes, n: quakes.length, at: quakesAt, error: quakeError, busy: quakeBusy, shown: !!quakeDots && quakeDots.visible, drawn: quakeDots ? quakeDots.geometry.drawRange.count : 0 }; },

@@ -8,7 +8,7 @@ Privacy: everything is worked out on the phone. The location and the camera pict
 
 Features: a Find search for the Sun, Moon, planets, named stars, constellations, satellites, countries and oceans (the view turns to the pick, or an arrow shows which way to point the phone), an Earth button that hides the globe to show the whole sky, including the half below the horizon, and a Night mode that draws the night sky even by day (stars, constellations and the Milky Way where they really are; with the camera on, the picture is dimmed so they show over it), and a Share button on the card that sends a link to the place and to what the view is on (whoever opens it is turned to the same thing, where it is in the sky then; the place is rounded to about a kilometre, and a GPS position or searched street address is not named).
 
-Settings (the ⚙ button): rain and storms, satellites and earthquakes, all off by default and remembered in the browser.
+Settings (the ⚙ button): rain and storms, satellites and earthquakes, all off by default, and the units (kilometres and metres, or miles and feet; miles and feet to begin with where the browser's region is the United States, Liberia or Myanmar). All are remembered in the browser.
 
 Rain and storms (a setting): the weather radar for 200 km round the place, from RainViewer (which gathers national weather radars, the Bureau of Meteorology's in Australia), drawn in the sky where the rain really is and coloured by how heavy it is. Radar cannot see how tall a storm is, so its height is estimated from its strength (light rain a few km, a strong storm 12 to 15 km), and over the curve of the Earth a storm 40 km away stands well up from the horizon while one 150 km away is a low hump on it. From the last hour of radar the page works out on the phone which way the rain is moving, and names each storm with its distance and where it is heading (coming your way, passing to one side, moving away); the card says when rain may reach you. Radar cores of 45 dBZ and more (about 25 mm of rain an hour) are called thunderstorms, with lightning likely. A small radar circle at the bottom opens a map that plays from an hour ago to an hour ahead; the times ahead assume the rain keeps its shape and speed, so they are a rough guide, not a warning service.
 
@@ -18,7 +18,7 @@ Earthquakes (a setting): the last seven days' earthquakes of magnitude 4.5 and a
 
 Install: an installable app (PWA); once opened it works offline, apart from the place search, the earthquake list and the rain radar (the satellites use the last orbits downloaded).
 
-Technical: static files only (index.html, tte.css, tte.js, skyview.js for the sky, places.js for the place search, quakes.js and quake-times.js for the earthquakes, sats.js and satview.js for the satellites, wx.js and wxview.js for the rain and storms, earth.js, geo.js, texture.js, orientation.js), three.js, MIT-licensed code, no build step, no backend.
+Technical: static files only (index.html, tte.css, tte.js, skyview.js for the sky, places.js for the place search, cities.js for the city it starts from when there is no location, units.js for kilometres or miles, quakes.js and quake-times.js for the earthquakes, sats.js and satview.js for the satellites, wx.js and wxview.js for the rain and storms, earth.js, geo.js, texture.js, orientation.js), three.js, MIT-licensed code, no build step, no backend.
 
 ## Links
 

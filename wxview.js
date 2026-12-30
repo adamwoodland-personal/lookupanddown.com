@@ -18,6 +18,7 @@
 import * as THREE from './lib/three.module.js';
 import * as SKY from './skyview.js';
 import * as W from './wx.js';
+import { dist } from './units.js';
 
 const DEG = Math.PI / 180;
 let renderer = null, rt = null, gridTex = null, palTex = null, march = null, comp = null, shown = false, anyRain = false;
@@ -273,7 +274,7 @@ export function drawScope(cv, o) {
 	ctx.fillStyle = '#4cf2ff'; ctx.beginPath(); ctx.arc(0, 0, 2.6 * dpr, 0, Math.PI * 2); ctx.fill();
 	if (o.dark) { ctx.fillStyle = 'rgba(143, 179, 196, 0.9)'; ctx.font = `${Math.round(10 * dpr)}px system-ui, sans-serif`; ctx.fillText(o.darkText || 'No radar', 0, R * 0.45); }
 	// The range
-	if (o.big) { ctx.fillStyle = 'rgba(143, 179, 196, 0.9)'; ctx.font = `${Math.round(11 * dpr)}px system-ui, sans-serif`; ctx.textAlign = 'left'; ctx.fillText(`${o.rangeKm / 2} km`, R * 0.5 * 0.72 + 3 * dpr, R * 0.5 * 0.72); ctx.fillText(`${o.rangeKm} km`, R * 0.72 + 3 * dpr, R * 0.72); }
+	if (o.big) { ctx.fillStyle = 'rgba(143, 179, 196, 0.9)'; ctx.font = `${Math.round(11 * dpr)}px system-ui, sans-serif`; ctx.textAlign = 'left'; ctx.fillText(dist(o.rangeKm / 2, { short: true }), R * 0.5 * 0.72 + 3 * dpr, R * 0.5 * 0.72); ctx.fillText(dist(o.rangeKm, { short: true }), R * 0.72 + 3 * dpr, R * 0.72); }
 	ctx.restore();
 }
 // The colour key, as a strip.

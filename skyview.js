@@ -16,6 +16,7 @@ import { STARS } from './stars.js';
 import { CLINES } from './constellations.js';
 import { COLOR } from './guide-orbits.js';
 import * as A from './sky/astro.js';
+import { dist } from './units.js';
 import { CNAMES, constellationAt } from './sky/constellation-names.js';
 
 const DEG = Math.PI / 180;
@@ -542,7 +543,7 @@ export function placeLabels(between) {
 
 // ---- What sits under the reticle -------------------------------------------------------------------
 function fmtDist(km) {
-	if (km < 2e6) return `${nf(km)} km away`;
+	if (km < 2e6) return `${dist(km)} away`;
 	const au = km / 149597870.7;
 	return `${au < 10 ? au.toFixed(2) : au.toFixed(1)} AU away`;
 }
