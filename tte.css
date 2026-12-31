@@ -47,6 +47,9 @@ body.night #cam.on { opacity: 0.32; }
 .sat-label.famous { color: #ffe7b8; }
 .sat-label.dim { color: rgba(190, 204, 224, 0.7); }
 .sat-label.below { color: rgba(214, 196, 255, 0.8); }
+/* A near-Earth asteroid's, under its diamond (neoview.js); dimmer below the horizon. */
+.sat-label.neo { color: #ffb98a; }
+.sat-label.neo.below { color: rgba(255, 185, 138, 0.75); }
 /* The sky's names, as on orrery.live's night sky (sky.css); skyview.js measures them with these fonts. */
 .b-label, .s-label, .c-label, .k-label {
 	position: absolute; left: 0; top: 0; white-space: nowrap; will-change: transform;
@@ -166,34 +169,43 @@ dialog.sheet::backdrop { background: rgba(2, 5, 8, 0.72); }
 .sheet .small, .sheet .note { color: var(--muted); font-size: 13px; }
 .sheet .close { position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: transparent; cursor: pointer; }
 .sheet label { display: block; margin: 16px 0 6px; color: var(--muted); font-size: 13px; }
-/* Settings, laid out as scanthehorizon.app's: a tick box with its name, a row of choices, a grey note
-   under each; a status line that is empty takes no room. */
-.sheet label.check { display: flex; align-items: center; gap: 8px; margin: 18px 0 0; color: var(--ink); font-size: 15px; cursor: pointer; }
+/* Settings: boxes of tick boxes and choices, each with a small heading. Every box has the same two columns, so
+   everything lines up, and the whole of a row is its target. What the settings show now, the passes and the
+   explanations come after, so that nothing moves about above them. */
+.sheet label.check { display: flex; align-items: center; gap: 8px; min-height: 36px; margin: 0; color: var(--ink); font-size: 15px; line-height: 1.2; cursor: pointer; }
+.box { display: grid; grid-template-columns: 45fr 55fr; column-gap: 8px; min-width: 0; margin: 12px 0 0; padding: 0 10px 4px; border: 1px solid var(--line); border-radius: 12px; }
+.box legend { padding: 0 6px; margin-left: -6px; color: var(--muted); font-size: 13px; }
 .seg { margin: 14px 0 0; padding: 0; border: 0; }
 .seg legend { padding: 0; margin-bottom: 6px; color: var(--muted); font-size: 13px; }
 .seg label { display: inline-flex; align-items: center; gap: 6px; margin: 0 14px 4px 0; color: var(--ink); font-size: 15px; cursor: pointer; }
-.seg:disabled label { opacity: 0.45; cursor: default; }
-.sheet input[type="radio"], .sheet input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--cyan); cursor: pointer; }
+.sheet input[type="radio"], .sheet input[type="checkbox"] { color-scheme: dark; flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--cyan); cursor: pointer; }
+#satWhich:disabled { display: none; } /* (which satellites: shown once they're on) */
 #setSheet p.small { margin: 6px 0 0; }
 #setSheet p.small:empty { display: none; }
-#setSheet .kept { margin-top: 22px; }
-/* Each setting is one row: its tick box, and at the row's end "About", which unfolds its explanation
-   (a <details>, so no script). Its status line shows only while the setting is on. */
-#setSheet .opt { position: relative; margin-top: 16px; }
-#setSheet .opt > label.check { min-height: 32px; margin: 0; padding-right: 92px; }
-#setSheet .about > summary {
-	position: absolute; top: 0; right: 0; display: flex; align-items: center; gap: 5px; height: 32px; padding: 0 12px;
-	border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 13px; cursor: pointer; list-style: none; user-select: none; -webkit-user-select: none;
+#setSheet .now { margin-top: 12px; }
+#setSheet .now p:not(:empty)::before { content: attr(data-of) ": "; color: var(--ink); font-weight: 650; }
+#setSheet .kept { margin-top: 14px; }
+/* A line that unfolds (a <details>, so no script): when to see the space stations, and what each setting shows. */
+.fold { margin-top: 12px; border-top: 1px solid var(--line); }
+.fold + .fold { margin-top: 0; }
+.fold > summary { display: flex; align-items: center; gap: 10px; min-height: 42px; font-size: 15px; cursor: pointer; list-style: none; user-select: none; -webkit-user-select: none; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::after { content: "▾"; color: var(--muted); font-size: 12px; transition: transform 0.15s; }
+.fold > summary > :first-child { flex: 1 0 auto; }
+.fold .next { min-width: 0; color: #ffe7b8; font-size: 13px; text-align: right; }
+.fold[open] > summary::after { transform: rotate(180deg); }
+.fold > summary:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; border-radius: 6px; }
+.fold[open] { padding-bottom: 12px; }
+#whatBox p b { color: var(--ink); }
+#whatBox { border-bottom: 1px solid var(--line); }
+/* Small phones: the sheet takes a little more of the screen, so that both columns fit on one line each. */
+@media (max-width: 420px) {
+	#setSheet { width: calc(100% - 20px); }
+	#setSheet .inner { padding: 20px 14px; }
 }
-#setSheet .about > summary::-webkit-details-marker { display: none; }
-#setSheet .about > summary::after { content: "▾"; font-size: 11px; transition: transform 0.15s; }
-#setSheet .about[open] > summary { color: var(--cyan); border-color: var(--cyan); }
-#setSheet .about[open] > summary::after { transform: rotate(180deg); }
-#setSheet .about > summary:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
-#setSheet .about > p { margin: 8px 0 0; }
-#setSheet .opt > p[role="status"] { margin: 6px 0 0; }
-#setSheet .opt > p[role="status"]:empty { margin: 0; }
-#setSheet #satWhich:disabled { display: none; } /* (which satellites: shown once they're on) */
+@media (max-width: 385px) { .sheet .box label.check { gap: 6px; font-size: 14px; } }
+@media (max-width: 345px) { .box { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .fold > summary::after { transition: none; } }
 /* When to see them: each pass a button, as Find's results; tapping one turns the view to where it appears. */
 .passes { list-style: none; display: flex; flex-direction: column; gap: 6px; margin: 8px 0 0; padding: 0; }
 .passes .res .rn { color: #ffe7b8; }

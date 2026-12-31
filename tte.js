@@ -28,6 +28,7 @@ import * as Q from './quakes.js';
 import * as SKY from './skyview.js';
 import * as SAT from './sats.js';
 import * as SATV from './satview.js';
+import * as NEO from './neoview.js';
 import * as W from './wx.js';
 import * as WXV from './wxview.js';
 import { dateToDays } from './guide-orbits.js';
@@ -82,6 +83,7 @@ const S = {
 	quakes: false,                // the earthquakes setting (off unless the visitor turns it on)
 	sats: false,                  // the satellites setting (off unless the visitor turns it on)
 	satWhich: 'all',              // 'all' the bright ones, or only the 'famous' three
+	neos: false,                  // the near-Earth asteroids setting (off unless the visitor turns it on)
 	wx: false,                    // the rain and storms setting (off unless the visitor turns it on)
 	wxRange: 100,                 // the radar circle's range, km: 50, 100 or 200
 	target: null,                 // what Find is pointing to: { kind, key, name, v (Earth-fixed, for places on Earth), d (a fixed sky direction: where a pass begins) }
@@ -124,6 +126,7 @@ try {
 } catch (e) { S.nogl = true; }
 SKY.attach(renderer, $('labels'));
 SATV.init($('labels'));
+NEO.init($('labels'));
 WXV.init(renderer);
 WXV.initLabels($('labels'));
 if (renderer) {
@@ -206,7 +209,7 @@ if (renderer) {
 
 function resize() {
 	const w = innerWidth, h = innerHeight;
-	if (renderer) { renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); renderer.setSize(w, h, false); SKY.setPixelRatio(renderer.getPixelRatio()); SATV.setPixelRatio(renderer.getPixelRatio()); quakeDots.material.uniforms.pr.value = renderer.getPixelRatio(); WXV.resize(w, h); }
+	if (renderer) { renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); renderer.setSize(w, h, false); SKY.setPixelRatio(renderer.getPixelRatio()); SATV.setPixelRatio(renderer.getPixelRatio()); NEO.setPixelRatio(renderer.getPixelRatio()); quakeDots.material.uniforms.pr.value = renderer.getPixelRatio(); WXV.resize(w, h); }
 	camera.aspect = w / h;
 	setFov();
 }
@@ -469,7 +472,7 @@ for (const sh of document.querySelectorAll('dialog.sheet')) {
 }
 $('intro').addEventListener('cancel', (e) => e.preventDefault());
 $('infoBtn').addEventListener('click', () => openSheet($('about')));
-$('setBtn').addEventListener('click', () => { quakeStatus(); satStatus(); wxStatus(); computePasses(false); renderPasses(); openSheet($('setSheet')); });
+$('setBtn').addEventListener('click', () => { quakeStatus(); satStatus(); neoStatus(); wxStatus(); computePasses(false); renderPasses(); openSheet($('setSheet')); });
 $('placeBtn').addEventListener('click', () => openSheet($('placeSheet')));
 $('gpsBtn').addEventListener('click', () => { askLocation(false); closeSheet($('placeSheet')); });
 $('findBtn').addEventListener('click', () => { findIndex = null; openSheet($('findSheet')); $('findInput').select(); });
@@ -515,7 +518,8 @@ $('placeForm').addEventListener('submit', async (e) => {
 
 // The globe on or off (off shows the full sky: below the horizon the dark sky beyond the far side
 // of the Earth, with its stars and names), Night mode, and the settings: rain and storms (with the
-// radar circle's range), earthquakes and satellites, and the units. Remembered in this browser only.
+// radar circle's range), earthquakes, satellites and near-Earth asteroids, and the units.
+// Remembered in this browser only.
 const PREFS = 'lud-prefs-v1';
 // Each field is kept only if it is a boolean (satWhich and units: one of their two words); anything else stored
 // under the key (true, 1, "text", [], a field of the wrong type) is ignored.
@@ -528,6 +532,7 @@ try {
 		if (typeof raw.quakes === 'boolean') prefs.quakes = raw.quakes;
 		if (typeof raw.sats === 'boolean') prefs.sats = raw.sats;
 		if (raw.satWhich === 'all' || raw.satWhich === 'famous') prefs.satWhich = raw.satWhich;
+		if (typeof raw.neos === 'boolean') prefs.neos = raw.neos;
 		if (typeof raw.wx === 'boolean') prefs.wx = raw.wx;
 		if ([50, 100, 200].includes(raw.wxRange)) prefs.wxRange = raw.wxRange;
 		if (UNITS.includes(raw.units)) prefs.units = raw.units;
@@ -582,11 +587,12 @@ $('nightBtn').addEventListener('click', () => {
 });
 setNight(prefs.night === true);
 
-// Find: the Sun, Moon and planets, named stars, constellations, satellites, countries and oceans,
-// searched here on the phone as you type. Picking one aims the view at it when dragging; with the compass
-// an arrow at the edge shows which way to turn. A ring marks it until the chip at the top clears it.
+// Find: the Sun, Moon and planets, named stars, constellations, satellites, near-Earth asteroids,
+// countries and oceans, searched here on the phone as you type. Picking one aims the view at it when
+// dragging; with the compass an arrow at the edge shows which way to turn. A ring marks it until the chip at the top clears it.
 // Places on Earth are aimed at through the Earth, so picking one turns the globe back on.
-const fold = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^the /, '').trim();
+// (accents and apostrophes don't count: “kamooalewa” finds Kamoʻoalewa)
+const fold = (t) => t.normalize('NFD').replace(/[\u0300-\u036f\u02bb\u02bc\u2018\u2019'`]/g, '').toLowerCase().replace(/^the /, '').trim();
 let findIndex = null, findHasEarth = false;
 function buildFindIndex() {
 	const items = SKY.skyItems(), seen = new Set();
@@ -599,6 +605,7 @@ function buildFindIndex() {
 	const now = Date.now();
 	for (const q of quakes) items.push({ kind: 'earth', key: 'quake:' + q.id, name: quakeName(q), sub: `${cap(quakePlace(q))} · ${Q.ago(now - q.time)}`, v: q.v, rank: 3 + (10 - q.mag) / 10, place: q.place });
 	items.push(...satFindItems());
+	items.push(...neoFindItems());
 	items.push(...wxFindItems());
 	for (const it of items) { it.f = fold(it.name); it.fa = it.also ? fold(it.also) : ''; it.fp = it.place ? fold(it.place) : ''; }
 	findHasEarth = labels.length > 0;
@@ -631,6 +638,7 @@ function targetDir() {
 	const t = S.target;
 	if (!t) return null;
 	if (t.kind === 'sat') return SATV.dir(t.key, tDir);
+	if (t.kind === 'neo') return NEO.dir(t.key, tDir);
 	if (t.kind === 'dir') return tDir.copy(t.d);
 	if (t.kind !== 'earth') return SKY.skyDir(t.kind, t.key, tDir);
 	tDir.copy(t.v).sub(P); // through the Earth, from here
@@ -641,12 +649,14 @@ function setTarget(t) {
 	S.target = t;
 	SKY.setMarked(t && (t.kind === 'body' || t.kind === 'star' || t.kind === 'const') ? { kind: t.kind, key: t.key } : null);
 	SATV.setMarked(t && t.kind === 'sat' ? t.key : null);
+	NEO.setMarked(t && t.kind === 'neo' ? t.key : null);
 	$('targetChip').hidden = !t;
 	if (t) $('targetName').textContent = t.name;
 }
 function pickTarget(it) {
 	closeSheet($('findSheet'));
 	if (it.kind === 'sat') { pickSat(it); return; }
+	if (it.kind === 'neo') { pickNeo(it); return; }
 	if (it.kind === 'wx' || it.kind === 'wxon') { pickWx(it); return; }
 	if (it.kind === 'earth' && !S.globe) setGlobe(true);
 	setTarget({ kind: it.kind, key: it.key, name: it.name, v: it.v });
@@ -687,6 +697,8 @@ function viewSubject() {
 	if (st) return { name: st.name, earth: false, d: null };
 	const wh = wxAt();
 	if (wh) return { name: wh.cell ? wh.cell.name : cap(W.rainWord(wh.dbz)), earth: false, d: null };
+	const na = neoAt();
+	if (na) return { name: na.name, earth: false, d: null };
 	if (S.globe && !!L.hit && L.dep >= EARTH_FROM) return { name: S.ready ? cap(G.whereIs(L.hit.lat, L.hit.lon).name) : '', earth: true, d: null };
 	return { name: SKY.describe(L.fwd).name, earth: false, d: null };
 }
@@ -752,7 +764,7 @@ function applyLinkView(now) {
 		for (const q of quakes) if (q.dir && fold(quakeName(q)) === f) { const a = q.dir.angleTo(w); if (a < ba) { ba = a; best = q; } }
 		if (best) { pickTarget({ kind: 'earth', key: 'quake:' + best.id, name: quakeName(best), v: best.v }); return; }
 	}
-	if (quakeLink && !S.quakes) toast('This link points at an earthquake. To see them, tap ⚙ and tick “Show recent earthquakes”', 8000);
+	if (quakeLink && !S.quakes) toast('This link points at an earthquake. To see them, tap ⚙ and tick “Earthquakes”', 8000);
 	// Through the Earth: that exact spot on the far side, as a target named from the link (so with the
 	// compass, which a phone may only switch to in a moment, the arrow shows the way; seas, which Find
 	// doesn't list, work the same); faced at once when dragging.
@@ -1011,12 +1023,12 @@ function quakeStatus() {
 	const updated = `List updated ${Q.ago(now - quakesAt)}` + (quakeError ? ' (the latest update didn’t arrive: it will be tried again).' : '.');
 	if (!quakes.length) {
 		el.textContent = quakeBusy && !quakesAt ? 'Getting the list…'
-			: quakesAt ? `No earthquakes of magnitude 4.5 or more in the last 7 days. ${updated}`
+			: quakesAt ? `None of magnitude 4.5 or more in the last 7 days. ${updated}`
 			: quakeError ? 'The list didn’t arrive. Check the connection: it will be tried again in a few minutes.' : '';
 		return;
 	}
 	const top = quakes[0];
-	el.textContent = `${quakes.length} earthquakes in the last 7 days. The strongest: magnitude ${top.mag.toFixed(1)}, ${quakePlace(top)}, ${Q.ago(now - top.time)}. ${updated}`;
+	el.textContent = `${quakes.length} in the last 7 days. The strongest: magnitude ${top.mag.toFixed(1)}, ${quakePlace(top)}, ${Q.ago(now - top.time)}. ${updated}`;
 }
 $('quakeOpt').addEventListener('change', (e) => { quakeHint = e.target.checked; setQuakes(e.target.checked, true); });
 // The setting is turned on inside the settings sheet, which covers the view: the hint waits for it to close.
@@ -1146,7 +1158,7 @@ function setSatWhich(w) {
 	if (S.satWhich === 'famous' && S.target && S.target.kind === 'sat' && !SAT.FAMOUS[S.target.key]) setTarget(null);
 	satStatus();
 }
-// The line under the setting: how many, how many are up, whether any can be seen now, how old the orbits are.
+// The line in the settings: how many are up, whether any can be seen now, how old the orbits are.
 function satStatus() {
 	const el = $('satStatus'), now = Date.now();
 	if (!S.sats) { el.textContent = ''; return; }
@@ -1159,7 +1171,7 @@ function satStatus() {
 	const list = S.satWhich === 'famous' ? satList.filter((s) => s.famous) : satList;
 	const sunAlt = SAT.at(list, new Date(now), satObserver()), dark = sunAlt <= SAT.DARK_SUN;
 	const up = list.filter((s) => s.ok && s.el > 0).length, seen = list.filter((s) => SAT.seen(s, sunAlt)).length;
-	const which = S.satWhich === 'famous' ? `The ISS, Tiangong and Hubble: ${up} of them` : `${list.length} satellites, ${up}`;
+	const which = S.satWhich === 'famous' ? `${up || 'None'} of the ISS, Tiangong and Hubble` : `${up || 'None'} of the ${list.length}`;
 	const vis = !up ? '' : !dark ? ' (the sky there is too light to see them now)' : seen ? `, ${seen} of them lit by the Sun where you could see ${seen === 1 ? 'it' : 'them'}` : ', all in the Earth’s shadow just now';
 	const age = isFinite(satFetched) ? ` Orbits from CelesTrak, updated ${Q.ago(now - satFetched)}` : ' Orbits from CelesTrak';
 	el.textContent = `${which} above the horizon${vis}.${age}${satError ? ' (the latest update didn’t arrive: it will be tried again).' : '.'}`;
@@ -1249,14 +1261,16 @@ function passText(p, now = Date.now()) {
 	const mins = Math.max(1, Math.round((p.end.t - Math.max(p.start.t, now)) / 60000));
 	return { name, sub: `${first}${top}${last}. ${mins} minute${mins === 1 ? '' : 's'}${up ? ' left' : ''}.` };
 }
-// The next 8 passes in the settings sheet. Tap one: a ring where it will appear (or on it, if it is up).
+// The next 8 passes in the settings sheet, folded away under a line that gives the first. Tap one: a ring
+// where it will appear (or on it, if it is up).
 function renderPasses() {
-	const box = $('passList'), note = $('passNote'), now = Date.now();
-	if (!S.sats) { box.replaceChildren(); note.textContent = ''; return; }
-	if (!satList.length || (passBusy && !passes.length)) { box.replaceChildren(); note.textContent = satList.length || satBusy ? 'Working them out…' : ''; return; }
+	const box = $('passList'), note = $('passNote'), next = $('passNext'), now = Date.now();
+	if (!S.sats) { box.replaceChildren(); note.textContent = next.textContent = ''; return; }
+	if (!satList.length || (passBusy && !passes.length)) { box.replaceChildren(); note.textContent = next.textContent = satList.length || satBusy ? 'Working them out…' : ''; return; }
 	const list = passes.filter((p) => p.end.t > now).slice(0, 8), place = S.place.name.length <= 30 ? S.place.name : 'here';
 	const none = Object.keys(SAT.FAMOUS).map(Number).filter((id) => !passes.some((p) => p.id === id)).map((id) => (id === 25544 ? 'the ISS' : SAT.FAMOUS[id].name));
 	const far = none.includes('Hubble') && Math.abs(S.place.lat) > 40 ? ' Hubble orbits near the equator, so it never climbs high enough to see this far north or south.' : '';
+	next.textContent = !list.length ? 'none in the next five days' : `${list[0].name}, ${list[0].start.t <= now ? 'in view now' : `${whenWord(list[0].start.t, now).toLowerCase()}, ${hm(list[0].start.t)}`}`;
 	note.textContent = (list.length ? `The ISS, Tiangong and Hubble from ${place}, over the next five days, while the sky is dark enough to see them. Times on this phone’s clock.` : `None of the ISS, Tiangong or Hubble can be seen from ${place} in the next five days: they only show while the Sun lights them and the sky is dark.`)
 		+ (list.length && none.length ? ` No passes of ${none.join(' or ')} in that time.` : '') + far;
 	box.replaceChildren(...list.map((p) => {
@@ -1312,6 +1326,74 @@ function satCard(s) {
 $('satWhich').disabled = true;
 setSatWhich(prefs.satWhich || 'all');
 setSats(prefs.sats === true);
+
+// ---- Near-Earth asteroids: a setting, off by default --------------------------------------------------------------
+// Apophis, 2024 YR4 and seven others that are famous for something, where they are in the sky now (neos.js
+// does the sums, neoview.js draws them and holds what is said of each). The orbits come with the page, so the
+// setting asks nothing of anyone and works offline; they run to the end of 2036, after which none are drawn.
+// Nearly always they are far too faint to see, which the card, Find and the settings all say.
+let neoHint = false, skyDays = NaN; // skyDays: the moment the sky was last worked out for (the frame loop)
+const neoNow = () => { NEO.compute(dateToDays(new Date()), S.place.lat, S.place.lon); };
+function setNeos(on) {
+	S.neos = !!on;
+	prefs.neos = S.neos;
+	savePrefs();
+	$('neoOpt').checked = S.neos;
+	if (S.neos) neoNow();
+	else if (S.target && S.target.kind === 'neo') setTarget(null);
+	findIndex = null;
+	neoStatus();
+}
+// The line in the settings: how many are up, and whether any can be seen.
+function neoStatus() {
+	const el = $('neoStatus');
+	if (!S.neos) { el.textContent = ''; return; }
+	neoNow();
+	if (!NEO.inTime()) { el.textContent = 'Their orbits here run from July 2026 to the end of 2036, so they can’t be placed on this phone’s date.'; return; }
+	const L = NEO.getList(), up = L.filter((a) => a.altApp > 0), low = (t) => t.charAt(0).toLowerCase() + t.slice(1), a = up.find(NEO.byEye) || up.find((x) => x.mag <= 10);
+	el.textContent = `${up.length || 'None'} of the ${L.length} above the horizon${up.length ? `. ${a ? `${a.name}: ${low(NEO.seeText(a))}` : 'All far too faint to see by eye'}` : ' just now'}.`;
+}
+$('neoOpt').addEventListener('change', (e) => { neoHint = e.target.checked; setNeos(e.target.checked); });
+$('setSheet').addEventListener('close', () => {
+	if (neoHint && S.neos && NEO.inTime()) {
+		const up = NEO.getList().some((a) => a.altApp > 0);
+		toast(up || !S.globe ? 'Near-Earth asteroids are on: look for the orange diamonds, or tap Find and type “asteroid”' : 'Near-Earth asteroids are on. All of them are below your horizon now: tap Earth to hide it and see them', 6000);
+	}
+	neoHint = false;
+});
+// Find: all nine always (picking one turns the setting on), by name, number or “asteroid”.
+function neoFindItems() {
+	if (!NEO.covers(dateToDays(new Date()))) return [];
+	if (S.neos) neoNow();
+	return NEO.getList().map((a, i) => ({ kind: 'neo', key: a.name, name: a.name, also: NEO.ABOUT[a.name].also, place: `near-earth asteroids ${NEO.ABOUT[a.name].also}`, rank: 3 + i / 100,
+		sub: `near-Earth asteroid · ${S.neos ? SKY.where(a.az, a.altApp) : 'turns the asteroids on'}` }));
+}
+// Turns the view to the one Find picked. As with a satellite, one below the horizon is hidden by the Earth, so
+// the Earth goes, to show it under your feet.
+function pickNeo(it) {
+	if (!S.neos) { setNeos(true); toast('Near-Earth asteroids are on (⚙ to turn them off)', 4000); }
+	neoNow();
+	const a = NEO.byName(it.key);
+	if (!a || !a.ok) { toast(`${it.name} can’t be placed on this phone’s date`); return; }
+	setTarget({ kind: 'neo', key: a.name, name: a.name });
+	if (a.altApp <= 0 && S.globe) { setGlobe(false); toast(`${a.name} is below your horizon: the Earth is hidden so you can see where it is, under your feet`, 6000); }
+	if (S.aimMode === 'drag') aimTowards(targetDir());
+}
+// The drawn asteroid the reticle is on, unless the Sun, the Moon or a planet is nearer the middle.
+function neoAt() {
+	const L = S.look, hit = S.neos && L ? NEO.at(L.fwd, SKY.camera.fov) : null;
+	if (!hit) return null;
+	const b = SKY.bodyAt(L.fwd);
+	return b && L.fwd.angleTo(SKY.skyDir('body', b.name, _n)) / DEG < hit.angle ? null : hit.a;
+}
+const _n = new THREE.Vector3();
+function neoCard(a) {
+	$('cKicker').textContent = `Near-Earth asteroid · in ${SKY.conOf(a.dir)}`;
+	$('cName').textContent = a.name;
+	$('cName').style.color = NEO.COLOR;
+	$('cDetail').textContent = `${cap(SKY.where(a.az, a.altApp))} · ${NEO.magText(a)} · ${SKY.fmtDist(a.km)} · ${NEO.sizeText(a.name)}. ${NEO.seeText(a)}. ${NEO.ABOUT[a.name].note(skyDays)}`;
+}
+setNeos(prefs.neos === true);
 
 // ---- Rain and storms: a setting, off by default -------------------------------------------------------------------
 // The radar for 200 km round the place the view is from, from RainViewer's free Weather Maps API (the
@@ -1728,8 +1810,8 @@ setWx(prefs.wx === true);
 // Names. All of them share one declutter (skyview.js's claim grid): the top bar and the card are
 // taken first, then the sky's bodies and compass points, then the globe's names (the
 // opposite-side marker, which may sit on the reticle, then the strongest earthquakes in view, then
-// countries and oceans, biggest first), then the satellites' (satview.js), then the sky's stars and
-// constellations. Countries only
+// countries and oceans, biggest first), then the asteroids' and the satellites' (neoview.js,
+// satview.js), then the sky's stars and constellations. Countries only
 // appear where the globe is solid: more than ~1,600 km away and drawn more than 22 px across.
 const pool = [], labelBox = $('labels');
 function labelEl(i) {
@@ -1815,13 +1897,13 @@ function placeLabels() {
 	SKY.claimRect($('card').getBoundingClientRect());
 	placeDock();
 	placeTarget();
-	SKY.placeLabels(() => { placeWxLabels(); placeEarthLabels(); SATV.placeLabels(SKY.camera); });
+	SKY.placeLabels(() => { placeWxLabels(); placeEarthLabels(); NEO.placeLabels(); SATV.placeLabels(SKY.camera); });
 }
 
 // ---- Readouts ---------------------------------------------------------------------------------------------
 // The card names what is under the reticle: in the sky (a body, a bright star or the
 // constellation), or, from 2° below the horizon, the place on the far side of the Earth; with the
-// settings on, a satellite or an earthquake the reticle is on comes before either.
+// settings on, a satellite, an earthquake or an asteroid the reticle is on comes before either.
 function readouts() {
 	const L = S.look;
 	if (!L) return;
@@ -1832,7 +1914,7 @@ function readouts() {
 	const showCal = src.calibrating || (src.accuracy !== null && src.accuracy > 25 && src.status === 'ok');
 	cal.hidden = !showCal;
 	if (showCal) cal.textContent = src.calibrating ? 'Settling the compass: hold the phone flat over the floor for a moment.' : 'The compass is unsure here: move the phone in a figure of eight, away from metal.';
-	const card = $('card'), st = satAt(), wh = st ? null : wxAt(), earth = !st && !wh && S.globe && !!L.hit && L.dep >= EARTH_FROM, qk = st || wh ? null : quakeAt();
+	const card = $('card'), st = satAt(), wh = st ? null : wxAt(), earth = !st && !wh && S.globe && !!L.hit && L.dep >= EARTH_FROM, qk = st || wh ? null : quakeAt(), na = st || wh || qk || earth ? null : neoAt();
 	card.classList.toggle('quake', !!qk);
 	card.classList.toggle('wx', !!wh);
 	card.classList.toggle('sky', !earth && !qk && !wh);
@@ -1840,6 +1922,7 @@ function readouts() {
 	if (st) { satCard(st); return; }
 	if (wh) { $('cName').style.color = ''; wxCard(wh); return; }
 	if (qk) { $('cName').style.color = ''; quakeCard(qk); return; }
+	if (na) { neoCard(na); return; }
 	if (!earth) {
 		const d = SKY.describe(L.fwd);
 		$('cKicker').textContent = d.kicker;
@@ -1858,9 +1941,9 @@ function readouts() {
 	}
 	const where = G.whereIs(L.hit.lat, L.hit.lon), deep = E.deepestPoint(L.dep);
 	const through = deep > 5150 ? 'through both cores' : deep > 2891 ? 'through the outer core' : deep > 660 ? 'through the lower mantle' : deep > 35 ? 'through the upper mantle' : 'through the crust';
-	// A Sun, Moon or planet in the same direction, out beyond the far side, or what Find picked.
-	const b = SKY.bodyAt(L.fwd);
-	let beyond = b ? SKY.bodyTitle(b).replace(/^The /, 'the ') : '';
+	// A Sun, Moon or planet in the same direction, out beyond the far side, an asteroid, or what Find picked.
+	const b = SKY.bodyAt(L.fwd), nb = !b && S.neos ? NEO.at(L.fwd, SKY.camera.fov, true) : null;
+	let beyond = b ? SKY.bodyTitle(b).replace(/^The /, 'the ') : nb ? nb.a.name : '';
 	if (!beyond && S.target && S.target.kind !== 'earth') {
 		const d = targetDir();
 		if (d && d.angleTo(L.fwd) < 6 * camera.fov / 67 * DEG) beyond = S.target.name;
@@ -1887,12 +1970,15 @@ function frame(now) {
 	}
 	if (now - lastSky > 1000 || skyPlace !== S.place) {
 		lastSky = now; skyPlace = S.place;
-		SKY.setTime(dateToDays(new Date()), S.place.lat, S.place.lon);
+		skyDays = dateToDays(new Date());
+		SKY.setTime(skyDays, S.place.lat, S.place.lon);
+		if (S.neos) NEO.compute(skyDays, S.place.lat, S.place.lon);
 	}
 	applyLinkView(now);
 	if (aimAnim) aimAnim(now);
 	updateCamera();
 	SATV.update(now, new Date(), satObserver(), { shown: S.sats, which: S.satWhich, fullSky: !S.globe });
+	NEO.update({ shown: S.neos, fullSky: !S.globe });
 	wxTick(now);
 	if (now - lastPassAlert > 5000) { lastPassAlert = now; passAlert(); }
 	S.fade += (1 - S.fade) * Math.min(1, dt * 4);
@@ -1937,7 +2023,8 @@ window.__TTE = {
 	get ready() { return S.ready; },
 	visibleLabels() { return pool.filter((p) => !p.el.hidden).map((p) => p.text); },
 	skyLabels() { return [...labelBox.children].filter((el) => !el.hidden && !el.classList.contains('pl') && !el.classList.contains('sat-label')).map((el) => el.textContent); },
-	satLabels() { return [...labelBox.querySelectorAll('.sat-label')].filter((el) => !el.hidden).map((el) => ({ text: el.textContent, cls: el.className })); },
+	neoLabels() { return [...labelBox.querySelectorAll('.neo')].filter((el) => !el.hidden).map((el) => el.textContent); },
+	satLabels() { return [...labelBox.querySelectorAll('.sat-label:not(.neo)')].filter((el) => !el.hidden).map((el) => ({ text: el.textContent, cls: el.className })); },
 	setGlobe,
 	get compassLive() { return compassLive(); },
 	loadWorld,
@@ -1959,6 +2046,9 @@ window.__TTE = {
 	get sats() { return satList.map((s) => ({ id: s.id, name: s.name, famous: s.famous, ok: s.ok, az: s.az, el: s.el, km: s.km, hKm: s.hKm, lat: s.lat, lon: s.lon, lit: s.lit, drawn: !!s.drawn, tone: s.tone })); },
 	get passes() { return passes.map((p) => ({ ...p, text: passText(p) })); },
 	satAt: () => { const s = satAt(); return s ? s.id : null; },
+	setNeos, NEO,
+	get neos() { return NEO.getList().map((a) => ({ name: a.name, ok: a.ok, az: a.az, alt: a.alt, altApp: a.altApp, mag: a.mag, au: a.au, km: a.km, drawn: a.drawn, tone: a.tone, dir: a.dir.toArray() })); },
+	neoAt: () => { const a = neoAt(); return a ? a.name : null; },
 	passAlert,
 	W, WXV, WX, setWx, loadRadar, wxCompute, setWxTime,
 	wxAt: () => { const h = wxAt(); return h ? { km: h.km, dbz: h.dbz, cell: h.cell ? { name: h.cell.name, km: h.cell.km, az: h.cell.az, track: h.cell.track } : null } : null; },

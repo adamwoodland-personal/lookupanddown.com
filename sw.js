@@ -14,7 +14,7 @@
 //  - The shell is '/', never '/index.html': that URL 301s to '/' (lookupanddown-canonical-host, since
 //    2026-11-26), so a precached copy would be a redirected response, which browsers refuse for a
 //    navigation (an offline link would fail).
-const CACHE = 'lud-v16';
+const CACHE = 'lud-v17';
 const CORE = [
 	'/',
 	'/tte.css',
@@ -29,6 +29,9 @@ const CORE = [
 	'/quake-times.js',
 	'/sats.js',
 	'/satview.js',
+	'/neos.js',
+	'/neodata.js',
+	'/neoview.js',
 	'/wx.js',
 	'/wxview.js',
 	'/texture.js',

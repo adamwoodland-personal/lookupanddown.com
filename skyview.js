@@ -542,13 +542,13 @@ export function placeLabels(between) {
 }
 
 // ---- What sits under the reticle -------------------------------------------------------------------
-function fmtDist(km) {
+export function fmtDist(km) {
 	if (km < 2e6) return `${dist(km)} away`;
 	const au = km / 149597870.7;
 	return `${au < 10 ? au.toFixed(2) : au.toFixed(1)} AU away`;
 }
-const where = (az, alt) => alt < -0.5 ? `below the horizon, ${A.compass16(az)}` : `${Math.round(alt)}° up, ${A.compass16(az)}`;
-const conOf = (v) => { const e = _tmp.copy(v).applyMatrix4(sceneToEq); return constellationAt(wrap360(Math.atan2(e.y, e.x) / DEG), Math.asin(clamp(e.z, -1, 1)) / DEG); };
+export const where = (az, alt) => alt < -0.5 ? `below the horizon, ${A.compass16(az)}` : `${Math.round(alt)}° up, ${A.compass16(az)}`;
+export const conOf = (v) => { const e = _tmp.copy(v).applyMatrix4(sceneToEq); return constellationAt(wrap360(Math.atan2(e.y, e.x) / DEG), Math.asin(clamp(e.z, -1, 1)) / DEG); };
 // The nearest body within 6° (scaled with the zoom) of the direction fwd (scene frame, unit).
 export function bodyAt(fwd) {
 	let best = null, bd = 6 * camera.fov / 67;
